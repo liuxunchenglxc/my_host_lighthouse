@@ -17,9 +17,44 @@ if [ -f postgres.tar.gz ]; then
     tar -xzf postgres.tar.gz -C postgres && rm postgres.tar.gz
 fi
 
-CURRENT_UID="$(id -u)"       # 当前用户 UID
-CURRENT_GID="$(id -g)"       # 当前用户 GID
-CURRENT_USER="$(id -un)"     # 当前用户名
+CURRENT_UID="$(id -u)"
+CURRENT_GID="$(id -g)"
+CURRENT_USER="$(getent passwd "$CURRENT_UID" 2>/dev/null | cut -d: -f1 || true)"
+
+# Some container hosts assign a numeric UID without creating a passwd entry.
+# Use the supplied USER name as a synthetic identity, with a safe fallback.
+if [ -z "$CURRENT_USER" ]; then
+    CURRENT_USER="${USER:-container}"
+    CURRENT_USER="$(printf '%s' "$CURRENT_USER" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')"
+    case "$CURRENT_USER" in
+        [a-z_]* ) ;;
+        * ) CURRENT_USER="u_$CURRENT_USER" ;;
+    esac
+    [ -n "$CURRENT_USER" ] || CURRENT_USER="container"
+
+    NSS_WRAPPER_SO="$PWD/postgres/lib/libnss_wrapper.so"
+    if [ ! -f "$NSS_WRAPPER_SO" ]; then
+        echo "Missing $NSS_WRAPPER_SO; rebuild PostgreSQL with libnss-wrapper." >&2
+        exit 1
+    fi
+
+    NSS_DIR="$PWD/.postgres-nss"
+    mkdir -p "$NSS_DIR"
+    CURRENT_HOME="${HOME:-$PWD}"
+
+    printf '%s:x:%s:%s:Container User:%s:/bin/sh\n' \
+        "$CURRENT_USER" "$CURRENT_UID" "$CURRENT_GID" "$CURRENT_HOME" > "$NSS_DIR/passwd"
+    printf '%s:x:%s:\n' "$CURRENT_USER" "$CURRENT_GID" > "$NSS_DIR/group"
+    chmod 755 "$NSS_DIR"
+    chmod 644 "$NSS_DIR/passwd" "$NSS_DIR/group"
+
+    export NSS_WRAPPER_PASSWD="$NSS_DIR/passwd"
+    export NSS_WRAPPER_GROUP="$NSS_DIR/group"
+    export LD_PRELOAD="$NSS_WRAPPER_SO${LD_PRELOAD:+:$LD_PRELOAD}"
+fi
+
+# Resolve the username through NSS after installing the temporary mapping.
+CURRENT_USER="$(getent passwd "$CURRENT_UID" | cut -d: -f1)"
 
 echo "Current UID: $CURRENT_UID"
 echo "Current GID: $CURRENT_GID"
@@ -33,17 +68,26 @@ export PGUSER="$CURRENT_USER"
 export PGPASSWORD=postgres
 export LD_LIBRARY_PATH="$PWD/postgres/lib:$PWD/postgres/lib64:${LD_LIBRARY_PATH}"
 
+mkdir -p "$PGDATA"
+chmod 700 "$PGDATA"
+
 find ./postgres/bin -type f -exec chmod +x {} +
 
-# 初始化
-initdb -D "$PGDATA" -U postgres
+# Initialize the database superuser with the current OS username.
+initdb -D "$PGDATA" -U "$CURRENT_USER"
 
-# 启动
+# Start PostgreSQL.
 pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
   -o "-h 127.0.0.1 -p 5432" -w start
 
-# 创建 bitmagnet 数据库
+# Set the password expected by the application, then create its database.
+psql -d postgres -v ON_ERROR_STOP=1 \
+  -c "ALTER ROLE \"$CURRENT_USER\" WITH PASSWORD 'postgres';"
 createdb bitmagnet
+
+# The PostgreSQL server inherited LD_PRELOAD when it was started.
+# The shell no longer needs to preload the wrapper for unrelated programs.
+unset LD_PRELOAD
 
 echo "PostgreSQL initialized."
 
