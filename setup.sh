@@ -1,18 +1,15 @@
 set -e
 
-echo "=== OS ==="
-cat /etc/os-release
+# jemalloc
+JEMALLOC_PATH=$(ldconfig -p | awk '/libjemalloc\.so\.2/ {print $NF; exit}')
 
-echo "=== GLIBC ==="
-ldd --version | head -1
-
-echo "=== Architecture ==="
-uname -m
-
-echo "=== Required GLIBC ==="
-strings postgres/bin/initdb | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
+if [ -n "$JEMALLOC_PATH" ]; then
+    export LD_PRELOAD="$JEMALLOC_PATH"
+    export MALLOC_CONF='background_thread:true,dirty_decay_ms:5000,muzzy_decay_ms:5000'
+fi
 
 if [ -f postgres.tar.gz ]; then
+    echo "PostgreSQL unpacking..."
     mkdir -p postgres
     tar -xzf postgres.tar.gz -C postgres && rm postgres.tar.gz
 fi
@@ -119,20 +116,36 @@ unset LD_PRELOAD
 echo "PostgreSQL ready."
 
 # Caddy
-echo "Caddy initializing..."
+# echo "Caddy initializing..."
 
-export CADDY_EMAIL=$(cat CADDY_EMAIL)
-export HTTP_ACME_ENDPOINT=$(cat HTTP_ACME_ENDPOINT)
-export HTTP_ACME_PARAMS_NAME=$(cat HTTP_ACME_PARAMS_NAME)
-export ZEROSSL_KEY_ID=$(cat ZEROSSL_KEY_ID)
-export ZEROSSL_MAC_KEY=$(cat ZEROSSL_MAC_KEY)
-export CADDY_HOST=$(cat CADDY_HOST)
+# export CADDY_EMAIL=$(cat CADDY_EMAIL)
+# export HTTP_ACME_ENDPOINT=$(cat HTTP_ACME_ENDPOINT)
+# export HTTP_ACME_PARAMS_NAME=$(cat HTTP_ACME_PARAMS_NAME)
+# export ZEROSSL_KEY_ID=$(cat ZEROSSL_KEY_ID)
+# export ZEROSSL_MAC_KEY=$(cat ZEROSSL_MAC_KEY)
+# export CADDY_HOST=$(cat CADDY_HOST)
 
 # chmod +x caddy
 # ./caddy validate --config /home/container/Caddyfile --adapter caddyfile
 # GODEBUG=http2client=0 ./caddy start --config /home/container/Caddyfile --adapter caddyfile > ./caddy.log 2>&1 < /dev/null &
 
-echo "Caddy initialized."
+# echo "Caddy initialized."
+
+echo "Ngrok initializing..."
+
+export NGROK_AUTH=$(cat NGROK_AUTH)
+if [ -f ngrok ]; then
+    echo "Find ngrok."
+    ./ngrok version
+else
+    echo "ngrok not found, downloading..."
+    curl -fsSL https://bin.ngrok.com/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz | tar -xz
+fi
+
+./ngrok config add-authtoken $NGROK_AUTH
+nohup ./ngrok http 8000 --url https://emcee-brewing-curliness.ngrok-free.dev > ./ngrok.log 2>&1 < /dev/null &
+
+echo "Ngrok initialized."
 
 # Bitmagnet
 echo "Bitmagnet initializing..."

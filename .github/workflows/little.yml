@@ -34,6 +34,7 @@ jobs:
           SFTP_USER: ${{ vars.SFTP_USER }}
           SSHPASS: ${{ secrets.SFTP_PASSWORD }}
           KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
+          NGROK_AUTH: ${{ secrets.NGROK_AUTH }}
         run: |
           set -euo pipefail
 
@@ -48,6 +49,8 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
+          echo $NGROK_AUTH > NGROK_AUTH
+
           sshpass -e sftp \
             -P "$SFTP_PORT" \
             -oBatchMode=no \
@@ -56,4 +59,5 @@ jobs:
           put app.py /
           put setup.sh /
           put Caddyfile /
+          put NGROK_AUTH /
           EOF
