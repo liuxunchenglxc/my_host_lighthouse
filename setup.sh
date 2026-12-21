@@ -1,26 +1,26 @@
 export PGDATA="$PWD/postgres-data"
 export PATH="$PWD/postgres/bin:$PATH"
+export PGUSER=postgres
+export PGPASSWORD=postgres
 
 find ./postgres/bin -type f -exec chmod +x {} +
 
-# 初始化数据库
-mkdir -p "$PGDATA"
-./postgres/bin/initdb \
-    -D "$PGDATA" \
-    -U postgres \
-    --auth=trust
+# 初始化
+initdb -D "$PGDATA" -U postgres
 
-# 启动服务端
-./postgres/bin/pg_ctl \
-    -D "$PGDATA" \
-    -l "$PGDATA/server.log" \
-    -o "-h 127.0.0.1 -p 5432" \
-    -w start
+# 启动
+pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
+  -o "-h 127.0.0.1 -p 5432" -w start
 
-# 验证连接
-./postgres/bin/psql \
-    -h 127.0.0.1 \
-    -p 5432 \
-    -U postgres \
-    -d postgres \
-    -c "SELECT version();"
+# 设置密码
+psql -d postgres -c \
+  "ALTER USER postgres WITH PASSWORD 'postgres';"
+
+# 创建 bitmagnet 数据库
+createdb bitmagnet
+
+export PATH="$PWD/bitmagnet:$PATH"
+
+chmod +x ./bitmagnet/bitmagnet
+
+bitmagnet worker run --all
