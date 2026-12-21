@@ -87,6 +87,11 @@ jobs:
           make -j"$(nproc)"
           make install DESTDIR="$STAGE_DIR"
 
+          # contrib extensions are not built by the default PostgreSQL target.
+          # Build and install pg_trgm explicitly into the same prefix.
+          make -C contrib/pg_trgm -j"$(nproc)"
+          make -C contrib/pg_trgm install DESTDIR="$STAGE_DIR"
+
           cp -a "$STAGE_DIR/home/container/postgres/." "$PG_DIR/"
 
       - name: Bundle runtime libraries
@@ -218,6 +223,15 @@ jobs:
             env "${NSS_ENV[@]}" \
             "$PG_DIR/bin/createdb" \
               -h 127.0.0.1 -p 55439 -U "$TEST_USER" smoke_test
+
+          # Verify that the contrib extension is installed and usable.
+          setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
+            env "${NSS_ENV[@]}" \
+            "$PG_DIR/bin/psql" \
+              -h 127.0.0.1 -p 55439 -U "$TEST_USER" \
+              -d smoke_test -v ON_ERROR_STOP=1 \
+              -c 'CREATE EXTENSION pg_trgm;' \
+              -c "SELECT similarity('postgres', 'postgress');"
 
           setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
             env "${NSS_ENV[@]}" \
