@@ -33,9 +33,11 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential \
+            bison \
             ca-certificates \
             curl \
             file \
+            flex \
             libicu-dev \
             liblz4-dev \
             libreadline-dev \
