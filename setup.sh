@@ -1,3 +1,17 @@
+set -e
+
+echo "=== OS ==="
+cat /etc/os-release
+
+echo "=== GLIBC ==="
+ldd --version | head -1
+
+echo "=== Architecture ==="
+uname -m
+
+echo "=== Required GLIBC ==="
+strings postgres/bin/initdb | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
+
 if [ -f postgres.tar.gz ]; then
     mkdir -p postgres
     tar -xzf postgres.tar.gz -C postgres && rm postgres.tar.gz
