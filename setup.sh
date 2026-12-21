@@ -128,9 +128,9 @@ export ZEROSSL_KEY_ID=$(cat ZEROSSL_KEY_ID)
 export ZEROSSL_MAC_KEY=$(cat ZEROSSL_MAC_KEY)
 export CADDY_HOST=$(cat CADDY_HOST)
 
-chmod +x caddy
-./caddy validate --config /home/container/Caddyfile --adapter caddyfile
-GODEBUG=http2client=0 ./caddy start --config /home/container/Caddyfile --adapter caddyfile > ./caddy.log 2>&1 < /dev/null &
+# chmod +x caddy
+# ./caddy validate --config /home/container/Caddyfile --adapter caddyfile
+# GODEBUG=http2client=0 ./caddy start --config /home/container/Caddyfile --adapter caddyfile > ./caddy.log 2>&1 < /dev/null &
 
 echo "Caddy initialized."
 
