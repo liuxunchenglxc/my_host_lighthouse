@@ -9,6 +9,7 @@ export PGDATA="$PWD/postgres-data"
 export PATH="$PWD/postgres/bin:$PATH"
 export PGUSER=postgres
 export PGPASSWORD=postgres
+export LD_LIBRARY_PATH="$PWD/postgres/lib:$PWD/postgres/lib64:${LD_LIBRARY_PATH}"
 
 find ./postgres/bin -type f -exec chmod +x {} +
 
