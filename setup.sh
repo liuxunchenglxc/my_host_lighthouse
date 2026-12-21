@@ -73,17 +73,34 @@ chmod 700 "$PGDATA"
 
 find ./postgres/bin -type f -exec chmod +x {} +
 
-# Initialize the database superuser with the current OS username.
-initdb -D "$PGDATA" -U "$CURRENT_USER"
+# Initialize only a new, empty data directory.
+if [ -f "$PGDATA/PG_VERSION" ]; then
+    echo "Existing PostgreSQL cluster found (version $(cat "$PGDATA/PG_VERSION")); skipping initdb."
+else
+    if [ -n "$(find "$PGDATA" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+        echo "ERROR: $PGDATA is not empty but has no PG_VERSION; refusing to overwrite it." >&2
+        exit 1
+    fi
 
-# Start PostgreSQL.
-pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
-  -o "-h 127.0.0.1 -p 5432" -w start
+    echo "Initializing PostgreSQL data directory..."
+    initdb -D "$PGDATA" -U "$CURRENT_USER"
+fi
 
-# Set the password expected by the application, then create its database.
+# Start PostgreSQL only when it is not already running.
+if pg_ctl -D "$PGDATA" status >/dev/null 2>&1; then
+    echo "PostgreSQL is already running."
+else
+    echo "Starting PostgreSQL..."
+    pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
+      -o "-h 127.0.0.1 -p 5432" -w start
+fi
+
+# Keep the application password synchronized on every startup.
 psql -d postgres -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE \"$CURRENT_USER\" WITH PASSWORD 'postgres';"
-createdb bitmagnet
+
+# Create the application database only when it does not already exist.
+createdb --if-not-exists bitmagnet
 
 # Register extensions required by Bitmagnet in its own database.
 psql -d bitmagnet -v ON_ERROR_STOP=1 \
@@ -93,7 +110,7 @@ psql -d bitmagnet -v ON_ERROR_STOP=1 \
 # The shell no longer needs to preload the wrapper for unrelated programs.
 unset LD_PRELOAD
 
-echo "PostgreSQL initialized."
+echo "PostgreSQL ready."
 
 # Caddy
 echo "Caddy initializing..."
