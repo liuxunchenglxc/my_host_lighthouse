@@ -85,6 +85,10 @@ psql -d postgres -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE \"$CURRENT_USER\" WITH PASSWORD 'postgres';"
 createdb bitmagnet
 
+# Register extensions required by Bitmagnet in its own database.
+psql -d bitmagnet -v ON_ERROR_STOP=1 \
+  -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;'
+
 # The PostgreSQL server inherited LD_PRELOAD when it was started.
 # The shell no longer needs to preload the wrapper for unrelated programs.
 unset LD_PRELOAD
