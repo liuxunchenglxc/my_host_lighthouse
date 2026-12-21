@@ -49,17 +49,17 @@ jobs:
       #     python -m pip install --upgrade pip
       #     python -m pip install -U --prefix .local -r "${REQUIREMENTS_FILE}"
 
-      - name: Download PostgreSQL binaries
-        run: |
-          mkdir -p postgres
-          curl -fL \
-            https://github.com/becomeliminal/postgres/releases/download/v0.0.8/psql-18.0-linux_x86_64.tar.gz \
-            -o postgres.tar.gz
-          tar -xzf postgres.tar.gz -C postgres
+      # - name: Download PostgreSQL binaries
+      #   run: |
+      #     mkdir -p postgres
+      #     curl -fL \
+      #       https://github.com/becomeliminal/postgres/releases/download/v0.0.8/psql-18.0-linux_x86_64.tar.gz \
+      #       -o postgres.tar.gz
+      #     tar -xzf postgres.tar.gz -C postgres
       
-      - name: Check PostgreSQL
-        run: |
-          ls ./postgres/bin
+      # - name: Check PostgreSQL
+      #   run: |
+      #     ls ./postgres/bin
 
       - name: Download bitmagnet binaries
         run: |
@@ -128,7 +128,6 @@ jobs:
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
           put app.py /
           put setup.sh /
-          put postgres.tar.gz /
           put -R bitmagnet /
           put TMDB_API_KEY /
           put CADDY_EMAIL /
