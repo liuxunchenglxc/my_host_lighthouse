@@ -1,9 +1,7 @@
 export PGDATA="$PWD/postgres-data"
 export PATH="$PWD/postgres/bin:$PATH"
 
-chmod +x ./postgres/bin/initdb
-chmod +x ./postgres/bin/pg_ctl
-chmod +x ./postgres/bin/psql
+find ./postgres/bin -type f -exec chmod +x {} +
 
 # 初始化数据库
 mkdir -p "$PGDATA"

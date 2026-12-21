@@ -60,8 +60,6 @@ jobs:
       
       - name: Check PostgreSQL
         run: |
-          find postgres -type f -name 'postgres'
-          find postgres -type f -name 'psql'
           ls ./postgres/bin
 
       - name: Download bitmagnet binaries
@@ -75,9 +73,10 @@ jobs:
 
       - name: Check bitmagnet
         run: |
-          find bitmagnet -type f -name 'bitmagnet'
+          ls ./bitmagnet
           chmod +x bitmagnet/bitmagnet
-          ./bitmagnet/bitmagnet --help
+          ./bitmagnet/bitmagnet help
+          ./bitmagnet/bitmagnet config help
 
       # - name: Install SFTP client
       #   run: |
