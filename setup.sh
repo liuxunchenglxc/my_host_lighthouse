@@ -100,7 +100,13 @@ psql -d postgres -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE \"$CURRENT_USER\" WITH PASSWORD 'postgres';"
 
 # Create the application database only when it does not already exist.
-createdb --if-not-exists bitmagnet
+# Create the application database only when it does not already exist.
+DATABASE_EXISTS="$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'bitmagnet'")"
+if [ "$DATABASE_EXISTS" = "1" ]; then
+    echo "Database bitmagnet already exists."
+else
+    createdb bitmagnet
+fi
 
 # Register extensions required by Bitmagnet in its own database.
 psql -d bitmagnet -v ON_ERROR_STOP=1 \
