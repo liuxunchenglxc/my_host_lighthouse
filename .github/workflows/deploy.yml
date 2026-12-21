@@ -76,7 +76,7 @@ jobs:
           ls ./bitmagnet
           chmod +x bitmagnet/bitmagnet
           ./bitmagnet/bitmagnet help
-          ./bitmagnet/bitmagnet config help
+          ./bitmagnet/bitmagnet worker help
 
       # - name: Install SFTP client
       #   run: |
