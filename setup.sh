@@ -107,9 +107,10 @@ else
     createdb bitmagnet
 fi
 
-# Register extensions required by Bitmagnet in its own database.
+# Register every extension required by the Bitmagnet migrations.
 psql -d bitmagnet -v ON_ERROR_STOP=1 \
-  -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;'
+  -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;' \
+  -c 'CREATE EXTENSION IF NOT EXISTS btree_gin;'
 
 # The PostgreSQL server inherited LD_PRELOAD when it was started.
 # The shell no longer needs to preload the wrapper for unrelated programs.
