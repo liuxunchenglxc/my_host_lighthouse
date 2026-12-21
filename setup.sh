@@ -94,7 +94,6 @@ else
             -c work_mem=1MB \
             -c maintenance_work_mem=16MB \
             -c autovacuum_work_mem=8MB \
-            -c max_connections=10 \
             -c max_worker_processes=2 \
             -c max_parallel_workers=0 \
             -c max_parallel_workers_per_gather=0" \
