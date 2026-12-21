@@ -98,8 +98,6 @@ else
             -c max_worker_processes=2 \
             -c max_parallel_workers=0 \
             -c max_parallel_workers_per_gather=0" \
-            -c huge_pages=off \
-            -c jit=off \
         -w start
 fi
 
