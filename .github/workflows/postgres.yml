@@ -45,10 +45,8 @@ jobs:
             libxml2-dev \
             libxslt1-dev \
             libzstd-dev \
-            openssh-client \
             passwd \
             pkg-config \
-            sshpass \
             util-linux \
             zlib1g-dev
           rm -rf /var/lib/apt/lists/*
@@ -213,6 +211,31 @@ jobs:
           tar -tzf "$GITHUB_WORKSPACE/postgres.tar.gz" | sed -n '1,30p'
           ls -lh "$GITHUB_WORKSPACE/postgres.tar.gz"
 
+      - name: Upload PostgreSQL archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres-bundle
+          path: postgres.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: build-and-deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download PostgreSQL archive
+        uses: actions/download-artifact@v4
+        with:
+          name: postgres-bundle
+          path: .
+
+      - name: Install SFTP client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sshpass
+          sudo rm -rf /var/lib/apt/lists/*
+
       - name: Deploy through SFTP
         env:
           SFTP_HOST: ${{ vars.SFTP_HOST }}
@@ -231,13 +254,13 @@ jobs:
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-          sshpass -e sftp \
-            -P "$SFTP_PORT" \
-            -oBatchMode=no \
-            -oStrictHostKeyChecking=yes \
+          sshpass -e sftp \\
+            -P "$SFTP_PORT" \\
+            -oBatchMode=no \\
+            -oStrictHostKeyChecking=yes \\
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
           put postgres.tar.gz /
           EOF
