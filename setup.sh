@@ -89,7 +89,18 @@ if pg_ctl -D "$PGDATA" status >/dev/null 2>&1; then
 else
     echo "Starting PostgreSQL..."
     pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
-      -o "-h 127.0.0.1 -p 5432" -w start
+        -o "-h 127.0.0.1 -p 5432 \
+            -c shared_buffers=32MB \
+            -c work_mem=1MB \
+            -c maintenance_work_mem=16MB \
+            -c autovacuum_work_mem=8MB \
+            -c max_connections=10 \
+            -c max_worker_processes=2 \
+            -c max_parallel_workers=0 \
+            -c max_parallel_workers_per_gather=0" \
+            -c huge_pages=off \
+            -c jit=off \
+        -w start
 fi
 
 # Keep the application password synchronized on every startup.
@@ -171,6 +182,9 @@ while true; do
     LOG_FILE_ROTATOR_PATH=./bitmagnet/log_rotator \
     POSTGRES_USER="$CURRENT_USER" \
     POSTGRES_PASSWORD=postgres \
+    CLASSIFIER_CONCURRENCY=1 \
+    gorm_cache.max_keys=100 \
+    log.file_rotator.buffer_size=100 \
     nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
     EXIT_CODE=$?
 
