@@ -164,4 +164,4 @@ nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
 
 # log
 
-tail -f ./postgres-data/server.log ./caddy.log ./bitmagnet.log
+tail -f ./postgres-data/server.log ./ngrok.log ./bitmagnet.log
