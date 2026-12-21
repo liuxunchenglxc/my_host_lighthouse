@@ -64,7 +64,7 @@ echo "PostgreSQL initializing..."
 
 export PGDATA="$PWD/postgres-data"
 export PATH="$PWD/postgres/bin:$PATH"
-export PGUSER=postgres
+export PGUSER="$CURRENT_USER"
 export PGPASSWORD=postgres
 export LD_LIBRARY_PATH="$PWD/postgres/lib:$PWD/postgres/lib64:${LD_LIBRARY_PATH}"
 
@@ -73,23 +73,50 @@ chmod 700 "$PGDATA"
 
 find ./postgres/bin -type f -exec chmod +x {} +
 
-# Initialize the database superuser with the current OS username.
-initdb -D "$PGDATA" -U "$CURRENT_USER"
+# Initialize only a new, empty data directory.
+if [ -f "$PGDATA/PG_VERSION" ]; then
+    echo "Existing PostgreSQL cluster found (version $(cat "$PGDATA/PG_VERSION")); skipping initdb."
+else
+    if [ -n "$(find "$PGDATA" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+        echo "ERROR: $PGDATA is not empty but has no PG_VERSION; refusing to overwrite it." >&2
+        exit 1
+    fi
 
-# Start PostgreSQL.
-pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
-  -o "-h 127.0.0.1 -p 5432" -w start
+    echo "Initializing PostgreSQL data directory..."
+    initdb -D "$PGDATA" -U "$CURRENT_USER"
+fi
 
-# Set the password expected by the application, then create its database.
+# Start PostgreSQL only when it is not already running.
+if pg_ctl -D "$PGDATA" status >/dev/null 2>&1; then
+    echo "PostgreSQL is already running."
+else
+    echo "Starting PostgreSQL..."
+    pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
+      -o "-h 127.0.0.1 -p 5432" -w start
+fi
+
+# Keep the application password synchronized on every startup.
 psql -d postgres -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE \"$CURRENT_USER\" WITH PASSWORD 'postgres';"
-createdb bitmagnet
+
+# Create the application database only when it does not already exist.
+DATABASE_EXISTS="$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'bitmagnet'")"
+if [ "$DATABASE_EXISTS" = "1" ]; then
+    echo "Database bitmagnet already exists."
+else
+    createdb bitmagnet
+fi
+
+# Register every extension required by the Bitmagnet migrations.
+psql -d bitmagnet -v ON_ERROR_STOP=1 \
+  -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;' \
+  -c 'CREATE EXTENSION IF NOT EXISTS btree_gin;'
 
 # The PostgreSQL server inherited LD_PRELOAD when it was started.
 # The shell no longer needs to preload the wrapper for unrelated programs.
 unset LD_PRELOAD
 
-echo "PostgreSQL initialized."
+echo "PostgreSQL ready."
 
 # Caddy
 echo "Caddy initializing..."
@@ -121,7 +148,7 @@ DHT_SERVER_PORT=25673 \
 HTTP_SERVER_LOCAL_ADDRESS=":8000" \
 TMDB_API_KEY=$(cat TMDB_API_KEY) \
 LOG_FILE_ROTATOR_PATH=./bitmagnet/log_rotator \
-POSTGRES_USER=postgres \
+POSTGRES_USER="$CURRENT_USER" \
 POSTGRES_PASSWORD=postgres \
 nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
 
