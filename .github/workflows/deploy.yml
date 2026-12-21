@@ -23,7 +23,7 @@ env:
 
 jobs:
   build-and-deploy:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
@@ -62,6 +62,19 @@ jobs:
         run: |
           find postgres -type f -name 'postgres'
           find postgres -type f -name 'psql'
+
+      - name: Download bitmagnet binaries
+        run: |
+          mkdir -p bitmagnet
+          curl -fL \
+            https://github.com/bitmagnet-io/bitmagnet/releases/download/v0.10.1-beta.1/bitmagnet_0.10.1-beta.1_linux_x86_64.tar.gz \
+            -o bitmagnet.tar.gz
+          tar -xzf bitmagnet.tar.gz -C bitmagnet
+          rm bitmagnet.tar.gz
+
+      - name: Check bitmagnet
+        run: |
+          find bitmagnet -type f -name 'bitmagnet'
 
       # - name: Install SFTP client
       #   run: |
