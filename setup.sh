@@ -1,3 +1,8 @@
+if [ -f postgres.tar.gz ]; then
+    mkdir -p postgres
+    tar -xzf postgres.tar.gz -C postgres && rm postgres.tar.gz
+fi
+
 export PGDATA="$PWD/postgres-data"
 export PATH="$PWD/postgres/bin:$PATH"
 export PGUSER=postgres

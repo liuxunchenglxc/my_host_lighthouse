@@ -129,7 +129,7 @@ jobs:
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
           put app.py /
           put setup.sh /
-          put -R postgres /
+          put postgres.tar.gz /
           put -R bitmagnet /
           put TMDB_API_KEY /
           put CADDY_EMAIL /
