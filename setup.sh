@@ -148,6 +148,11 @@ nohup ./ngrok http 8000 --url https://emcee-brewing-curliness.ngrok-free.dev \
 
 echo "Ngrok initialized."
 
+# log
+
+nohup tail -f ./postgres-data/server.log ./ngrok.log ./bitmagnet.log
+
+
 # Bitmagnet
 echo "Bitmagnet initializing..."
 
@@ -155,14 +160,21 @@ export PATH="$PWD/bitmagnet:$PATH"
 
 chmod +x ./bitmagnet/bitmagnet
 
-DHT_SERVER_PORT=25673 \
-HTTP_SERVER_LOCAL_ADDRESS=":8000" \
-TMDB_API_KEY=$(cat TMDB_API_KEY) \
-LOG_FILE_ROTATOR_PATH=./bitmagnet/log_rotator \
-POSTGRES_USER="$CURRENT_USER" \
-POSTGRES_PASSWORD=postgres \
-nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
+trap 'exit 0' SIGINT SIGTERM
 
-# log
+while true; do
+    echo "[$(date '+%F %T')] Starting Bitmagnet..."
 
-tail -f ./postgres-data/server.log ./ngrok.log ./bitmagnet.log
+    DHT_SERVER_PORT=25673 \
+    HTTP_SERVER_LOCAL_ADDRESS=":8000" \
+    TMDB_API_KEY=$(cat TMDB_API_KEY) \
+    LOG_FILE_ROTATOR_PATH=./bitmagnet/log_rotator \
+    POSTGRES_USER="$CURRENT_USER" \
+    POSTGRES_PASSWORD=postgres \
+    nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
+    EXIT_CODE=$?
+
+    echo "[$(date '+%F %T')] Bitmagnet exited with code ${EXIT_CODE}, restarting in 1 seconds..."
+
+    sleep 1
+done
