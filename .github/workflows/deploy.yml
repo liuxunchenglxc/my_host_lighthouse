@@ -34,29 +34,26 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            libkrb5-dev \
-            libffi-dev \
-            libssl-dev
-          sudo rm -rf /var/lib/apt/lists/*
+      # - name: Install build dependencies
+      #   run: |
+      #     sudo apt-get update
+      #     sudo apt-get install -y --no-install-recommends \
+      #       build-essential \
+      #       libkrb5-dev \
+      #       libffi-dev \
+      #       libssl-dev
+      #     sudo rm -rf /var/lib/apt/lists/*
 
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -U --prefix .local -r "${REQUIREMENTS_FILE}"
+      # - name: Install Python dependencies
+      #   run: |
+      #     python -m pip install --upgrade pip
+      #     python -m pip install -U --prefix .local -r "${REQUIREMENTS_FILE}"
 
-      - name: Check installed packages
+      - name: Download postgres
         run: |
-          find .local -maxdepth 5 -type f | sort | head -200
-          test -d ".local/lib/python3.13/site-packages"
-
-      - name: Install dnclient
-        run: |
-          curl -O https://dl.defined.net/stable/binaries/dnclient/v1.1.0/linux/amd64/dnclient
+          curl -O https://github.com/becomeliminal/postgres/releases/download/v0.0.8/psql-18.0-linux_x86_64.tar.gz
+          tar -xzf psql-18.0-linux_x86_64.tar.gz
+          ls
 
       - name: Install SFTP client
         run: |
@@ -71,7 +68,6 @@ jobs:
           SFTP_USER: ${{ vars.SFTP_USER }}
           SSHPASS: ${{ secrets.SFTP_PASSWORD }}
           KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
-          ENROLL_CODE: ${{ vars.ENROLL_CODE }}
         run: |
           set -euo pipefail
 
@@ -80,23 +76,17 @@ jobs:
           test -n "$SFTP_USER"
           test -n "$SSHPASS"
           test -n "$KNOWN_HOSTS"
-          test -n "$ENROLL_CODE"
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-          echo "$ENROLL_CODE" > enroll
-
           sshpass -e sftp \
             -P "$SFTP_PORT" \
             -oBatchMode=no \
             -oStrictHostKeyChecking=yes \
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
-          put -R .local /
           put app.py /
-          put dnclient /
-          put enroll /
           put setup.sh /
           EOF
