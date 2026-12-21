@@ -159,7 +159,7 @@ echo "Ngrok initialized."
 
 # log
 
-nohup tail -f ./postgres-data/server.log ./ngrok.log ./bitmagnet.log
+nohup tail -f ./postgres-data/server.log ./ngrok.log ./bitmagnet.log &
 
 
 # Bitmagnet
