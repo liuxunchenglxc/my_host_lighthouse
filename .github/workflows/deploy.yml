@@ -56,7 +56,6 @@ jobs:
             https://github.com/becomeliminal/postgres/releases/download/v0.0.8/psql-18.0-linux_x86_64.tar.gz \
             -o postgres.tar.gz
           tar -xzf postgres.tar.gz -C postgres
-          rm postgres.tar.gz
       
       - name: Check PostgreSQL
         run: |
