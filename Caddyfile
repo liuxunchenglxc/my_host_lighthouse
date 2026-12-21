@@ -5,6 +5,9 @@
         key_id {$ZEROSSL_KEY_ID}
         mac_key {$ZEROSSL_MAC_KEY}
     }
+    servers {
+        protocols h1 h2
+    }
 }
 
 {$CADDY_HOST} {
@@ -23,8 +26,6 @@
             }
         }
     }
-
-    protocols h1 h2
 
     encode zstd gzip
 
