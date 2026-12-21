@@ -61,5 +61,4 @@ jobs:
           put setup.sh /
           put Caddyfile /
           put NGROK_AUTH /
-          put policy.yaml /
           EOF
