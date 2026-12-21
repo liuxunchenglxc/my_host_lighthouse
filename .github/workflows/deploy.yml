@@ -7,7 +7,7 @@ on:
     paths:
       - 'requirements.txt'
       - '.github/workflows/deploy.yml'
-      - 'setup.sh'
+      # - 'setup.sh'
   workflow_dispatch:
 
 permissions:

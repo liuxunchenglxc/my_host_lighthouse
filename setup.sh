@@ -3,6 +3,8 @@ if [ -f postgres.tar.gz ]; then
     tar -xzf postgres.tar.gz -C postgres && rm postgres.tar.gz
 fi
 
+echo "PostgreSQL initializing..."
+
 export PGDATA="$PWD/postgres-data"
 export PATH="$PWD/postgres/bin:$PATH"
 export PGUSER=postgres
@@ -20,8 +22,11 @@ pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" \
 # 创建 bitmagnet 数据库
 createdb bitmagnet
 
+echo "PostgreSQL initialized."
+
 # Caddy
-export PATH="$PWD/caddy:$PATH"
+echo "Caddy initializing..."
+
 export CADDY_EMAIL=$(cat CADDY_EMAIL)
 export HTTP_ACME_ENDPOINT=$(cat HTTP_ACME_ENDPOINT)
 export HTTP_ACME_PARAMS_NAME=$(cat HTTP_ACME_PARAMS_NAME)
@@ -30,10 +35,14 @@ export ZEROSSL_MAC_KEY=$(cat ZEROSSL_MAC_KEY)
 export CADDY_HOST=$(cat CADDY_HOST)
 
 chmod +x caddy
-caddy validate --config /home/container/Caddyfile --adapter caddyfile
-GODEBUG=http2client=0 caddy start --config /home/container/Caddyfile --adapter caddyfile > ./caddy.log 2>&1 < /dev/null &
+./caddy validate --config /home/container/Caddyfile --adapter caddyfile
+GODEBUG=http2client=0 ./caddy start --config /home/container/Caddyfile --adapter caddyfile > ./caddy.log 2>&1 < /dev/null &
+
+echo "Caddy initialized."
 
 # Bitmagnet
+echo "Bitmagnet initializing..."
+
 export PATH="$PWD/bitmagnet:$PATH"
 
 chmod +x ./bitmagnet/bitmagnet
@@ -42,4 +51,8 @@ DHT_SERVER_PORT=25673 \
 HTTP_SERVER_LOCAL_ADDRESS=":8000" \
 TMDB_API_KEY=$(cat TMDB_API_KEY) \
 LOG_FILE_ROTATOR_PATH=./bitmagnet/log_rotator \
-bitmagnet worker run --all
+nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
+
+# log
+
+tail -f ./postgres-data/server.log ./caddy.log ./bitmagnet.log
