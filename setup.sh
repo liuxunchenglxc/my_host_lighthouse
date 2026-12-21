@@ -171,8 +171,8 @@ LOG_FILE_ROTATOR_PATH=./bitmagnet/log_rotator \
 POSTGRES_USER="$CURRENT_USER" \
 POSTGRES_PASSWORD=postgres \
 CLASSIFIER_CONCURRENCY=1 \
-gorm_cache.max_keys=100 \
-log.file_rotator.buffer_size=100 \
+GORM_CACHE_MAX_KEYS=100 \
+LOG_FILE_ROTATOR_BUFFER_SIZE=100 \
 nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
 
 # log
