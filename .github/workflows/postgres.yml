@@ -44,8 +44,10 @@ jobs:
             libxslt1-dev \
             libzstd-dev \
             openssh-client \
+            passwd \
             pkg-config \
             sshpass \
+            util-linux \
             zlib1g-dev
           rm -rf /var/lib/apt/lists/*
 
