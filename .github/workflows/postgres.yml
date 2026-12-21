@@ -40,12 +40,12 @@ jobs:
             flex \
             libicu-dev \
             liblz4-dev \
+            libnss-wrapper \
             libreadline-dev \
             libssl-dev \
             libxml2-dev \
             libxslt1-dev \
             libzstd-dev \
-            passwd \
             pkg-config \
             util-linux \
             zlib1g-dev
@@ -97,7 +97,13 @@ jobs:
           LIB_DIR="$PG_DIR/lib"
           FILE_LIST="$RUNNER_TEMP/postgres-elf-files"
 
-          # Capture the installed ELF files before adding external libraries.
+          # Ship NSS wrapper so the target host can resolve container UIDs
+          # that have no /etc/passwd entry.
+          NSS_WRAPPER_SOURCE="$(find /usr/lib -type f -name libnss_wrapper.so -print -quit)"
+          test -n "$NSS_WRAPPER_SOURCE"
+          install -m 0755 "$NSS_WRAPPER_SOURCE" "$LIB_DIR/libnss_wrapper.so"
+
+          # Capture all PostgreSQL ELF files and the NSS wrapper.
           find "$PG_DIR" -type f -print0 > "$FILE_LIST"
 
           while IFS= read -r -d '' binary; do
@@ -154,51 +160,73 @@ jobs:
 
           echo "PostgreSQL runtime libraries bundled."
 
-      - name: Smoke-test PostgreSQL
+      - name: Smoke-test PostgreSQL with unmapped UID
         run: |
           set -euo pipefail
 
           PG_DIR="$GITHUB_WORKSPACE/postgres"
           LIB_DIR="$PG_DIR/lib"
           TEST_DIR="$RUNNER_TEMP/postgres-smoke"
+          NSS_DIR="$RUNNER_TEMP/postgres-nss"
+          TEST_UID=12345
+          TEST_GID=12345
+          TEST_USER=pgsmoke
 
-          mkdir -p /home/container
-          ln -s "$PG_DIR" /home/container/postgres
+          # This UID intentionally has no /etc/passwd entry.
+          if getent passwd "$TEST_UID" >/dev/null 2>&1; then
+            echo "Smoke-test UID $TEST_UID unexpectedly exists." >&2
+            exit 1
+          fi
 
-          useradd --system --user-group --no-create-home pgsmoke
-          mkdir -p "$TEST_DIR"
-          chown pgsmoke:pgsmoke "$TEST_DIR"
+          mkdir -p "$TEST_DIR" "$NSS_DIR"
+          printf '%s:x:%s:%s:PostgreSQL smoke test:%s:/bin/sh\n' \
+            "$TEST_USER" "$TEST_UID" "$TEST_GID" "$TEST_DIR" > "$NSS_DIR/passwd"
+          printf '%s:x:%s:\n' "$TEST_USER" "$TEST_GID" > "$NSS_DIR/group"
+          chmod 755 "$NSS_DIR"
+          chmod 644 "$NSS_DIR/passwd" "$NSS_DIR/group"
+          chown -R "$TEST_UID:$TEST_GID" "$TEST_DIR" "$NSS_DIR"
 
-          runuser -u pgsmoke -- env \
-            LD_LIBRARY_PATH="$LIB_DIR" \
+          NSS_ENV=(
+            "NSS_WRAPPER_PASSWD=$NSS_DIR/passwd"
+            "NSS_WRAPPER_GROUP=$NSS_DIR/group"
+            "LD_PRELOAD=$LIB_DIR/libnss_wrapper.so"
+            "LD_LIBRARY_PATH=$LIB_DIR"
+          )
+
+          # Confirm libc resolves the synthetic user before invoking initdb.
+          setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
+            env "${NSS_ENV[@]}" getent passwd "$TEST_UID"
+
+          setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
+            env "${NSS_ENV[@]}" \
             "$PG_DIR/bin/initdb" \
               -D "$TEST_DIR/data" \
-              -U pgsmoke \
+              -U "$TEST_USER" \
               --auth-local=trust \
               --auth-host=trust \
               --no-sync
 
-          runuser -u pgsmoke -- env \
-            LD_LIBRARY_PATH="$LIB_DIR" \
+          setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
+            env "${NSS_ENV[@]}" \
             "$PG_DIR/bin/pg_ctl" \
               -D "$TEST_DIR/data" \
               -l "$TEST_DIR/server.log" \
               -o "-h 127.0.0.1 -p 55439" \
               -w start
 
-          runuser -u pgsmoke -- env \
-            LD_LIBRARY_PATH="$LIB_DIR" \
+          setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
+            env "${NSS_ENV[@]}" \
             "$PG_DIR/bin/createdb" \
-              -h 127.0.0.1 -p 55439 -U pgsmoke smoke_test
+              -h 127.0.0.1 -p 55439 -U "$TEST_USER" smoke_test
 
-          runuser -u pgsmoke -- env \
-            LD_LIBRARY_PATH="$LIB_DIR" \
+          setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
+            env "${NSS_ENV[@]}" \
             "$PG_DIR/bin/psql" \
-              -h 127.0.0.1 -p 55439 -U pgsmoke \
+              -h 127.0.0.1 -p 55439 -U "$TEST_USER" \
               -d smoke_test -Atc 'SELECT version();'
 
-          runuser -u pgsmoke -- env \
-            LD_LIBRARY_PATH="$LIB_DIR" \
+          setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
+            env "${NSS_ENV[@]}" \
             "$PG_DIR/bin/pg_ctl" \
               -D "$TEST_DIR/data" -m fast -w stop
 
