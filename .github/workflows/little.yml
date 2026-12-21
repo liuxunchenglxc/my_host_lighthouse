@@ -9,6 +9,7 @@ on:
       - 'app.py'
       - 'setup.sh'
       - 'Caddyfile'
+      - '.github/workflows/little.yml'
 
 permissions:
   contents: read
