@@ -134,9 +134,6 @@ GODEBUG=http2client=0 ./caddy start --config /home/container/Caddyfile --adapter
 
 echo "Caddy initialized."
 
-echo "=== DHT UDP sockets ==="
-ss -lunp | grep -E ':25673\b'
-
 # Bitmagnet
 echo "Bitmagnet initializing..."
 

@@ -24,6 +24,8 @@
         }
     }
 
+    protocols h1 h2
+
     encode zstd gzip
 
     handle /* {
