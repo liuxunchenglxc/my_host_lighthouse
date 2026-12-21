@@ -35,6 +35,7 @@ jobs:
           SSHPASS: ${{ secrets.SFTP_PASSWORD }}
           KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
           NGROK_AUTH: ${{ secrets.NGROK_AUTH }}
+          POLICY_YAML: ${{ vars.POLICY_YAML }}
         run: |
           set -euo pipefail
 
@@ -50,6 +51,7 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
 
           echo $NGROK_AUTH > NGROK_AUTH
+          echo $POLICY_YAML > policy.yaml
 
           sshpass -e sftp \
             -P "$SFTP_PORT" \
@@ -60,4 +62,5 @@ jobs:
           put setup.sh /
           put Caddyfile /
           put NGROK_AUTH /
+          put policy.yaml /
           EOF

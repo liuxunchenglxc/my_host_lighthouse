@@ -143,7 +143,8 @@ else
 fi
 
 ./ngrok config add-authtoken $NGROK_AUTH
-nohup ./ngrok http 8500 --url https://emcee-brewing-curliness.ngrok-free.dev > ./ngrok.log 2>&1 < /dev/null &
+nohup ./ngrok http 8000 --url https://emcee-brewing-curliness.ngrok-free.dev \
+	--traffic-policy-file policy.yaml > ./ngrok.log 2>&1 < /dev/null &
 
 echo "Ngrok initialized."
 
@@ -155,7 +156,7 @@ export PATH="$PWD/bitmagnet:$PATH"
 chmod +x ./bitmagnet/bitmagnet
 
 DHT_SERVER_PORT=25673 \
-HTTP_SERVER_LOCAL_ADDRESS=":8500" \
+HTTP_SERVER_LOCAL_ADDRESS=":8000" \
 TMDB_API_KEY=$(cat TMDB_API_KEY) \
 LOG_FILE_ROTATOR_PATH=./bitmagnet/log_rotator \
 POSTGRES_USER="$CURRENT_USER" \
