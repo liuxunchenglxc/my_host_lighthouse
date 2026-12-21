@@ -1,0 +1,32 @@
+{
+    email {$CADDY_EMAIL}
+    acme_ca https://acme.zerossl.com/v2/DV90
+    acme_eab {
+        key_id {$ZEROSSL_KEY_ID}
+        mac_key {$ZEROSSL_MAC_KEY}
+    }
+}
+
+{$CADDY_HOST} {
+    tls {
+        dns http_acme {
+            endpoint {$HTTP_ACME_ENDPOINT}
+            method POST
+            body json
+
+            params {
+                domain lxc
+                name _acme-challenge.{$HTTP_ACME_PARAMS_NAME}
+                type TXT
+                ttl 60
+                content {http_acme.challenge}
+            }
+        }
+    }
+
+    encode zstd gzip
+
+    handle /* {
+        reverse_proxy 127.0.0.1:8000
+    }
+}
