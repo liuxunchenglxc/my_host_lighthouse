@@ -1,0 +1,102 @@
+name: Build and Deploy Python Dependencies
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'requirements.txt'
+      - '.github/workflows/deploy.yml'
+      - 'setup.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-python-dependencies
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: '3.13.14'
+  REQUIREMENTS_FILE: 'requirements.txt'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            libkrb5-dev \
+            libffi-dev \
+            libssl-dev
+          sudo rm -rf /var/lib/apt/lists/*
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -U --prefix .local -r "${REQUIREMENTS_FILE}"
+
+      - name: Check installed packages
+        run: |
+          find .local -maxdepth 5 -type f | sort | head -200
+          test -d ".local/lib/python3.13/site-packages"
+
+      - name: Install dnclient
+        run: |
+          curl -O https://dl.defined.net/stable/binaries/dnclient/v1.1.0/linux/amd64/dnclient
+
+      - name: Install SFTP client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sshpass
+          sudo rm -rf /var/lib/apt/lists/*
+
+      - name: Deploy through SFTP
+        env:
+          SFTP_HOST: ${{ vars.SFTP_HOST }}
+          SFTP_PORT: ${{ vars.SFTP_PORT }}
+          SFTP_USER: ${{ vars.SFTP_USER }}
+          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
+          KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
+          ENROLL_CODE: ${{ vars.ENROLL_CODE }}
+        run: |
+          set -euo pipefail
+
+          test -n "$SFTP_HOST"
+          test -n "$SFTP_PORT"
+          test -n "$SFTP_USER"
+          test -n "$SSHPASS"
+          test -n "$KNOWN_HOSTS"
+          test -n "$ENROLL_CODE"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          echo "$ENROLL_CODE" > enroll
+
+          sshpass -e sftp \
+            -P "$SFTP_PORT" \
+            -oBatchMode=no \
+            -oStrictHostKeyChecking=yes \
+            -b - "$SFTP_USER@$SFTP_HOST" <<EOF
+          put -R .local /
+          put app.py /
+          put dnclient /
+          put enroll /
+          put setup.sh /
+          EOF
