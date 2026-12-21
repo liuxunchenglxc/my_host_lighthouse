@@ -75,6 +75,7 @@ jobs:
       - name: Check bitmagnet
         run: |
           find bitmagnet -type f -name 'bitmagnet'
+          chmod +x bitmagnet/bitmagnet
           ./bitmagnet/bitmagnet --help
 
       # - name: Install SFTP client
