@@ -64,7 +64,7 @@ echo "PostgreSQL initializing..."
 
 export PGDATA="$PWD/postgres-data"
 export PATH="$PWD/postgres/bin:$PATH"
-export PGUSER="$CURRENT_USER"
+export PGUSER=postgres
 export PGPASSWORD=postgres
 export LD_LIBRARY_PATH="$PWD/postgres/lib:$PWD/postgres/lib64:${LD_LIBRARY_PATH}"
 
@@ -118,7 +118,7 @@ DHT_SERVER_PORT=25673 \
 HTTP_SERVER_LOCAL_ADDRESS=":8000" \
 TMDB_API_KEY=$(cat TMDB_API_KEY) \
 LOG_FILE_ROTATOR_PATH=./bitmagnet/log_rotator \
-POSTGRES_USER="$CURRENT_USER" \
+POSTGRES_USER=postgres \
 POSTGRES_PASSWORD=postgres \
 nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
 
