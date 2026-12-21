@@ -87,10 +87,12 @@ jobs:
           make -j"$(nproc)"
           make install DESTDIR="$STAGE_DIR"
 
-          # contrib extensions are not built by the default PostgreSQL target.
-          # Build and install pg_trgm explicitly into the same prefix.
-          make -C contrib/pg_trgm -j"$(nproc)"
-          make -C contrib/pg_trgm install DESTDIR="$STAGE_DIR"
+          # Build and install every PostgreSQL contrib module enabled by
+          # configure, including btree_gin, pg_trgm and the other bundled
+          # extension modules. Optional modules without their dependencies
+          # are excluded automatically by PostgreSQL's configure step.
+          make -C contrib -j"$(nproc)"
+          make -C contrib install DESTDIR="$STAGE_DIR"
 
           cp -a "$STAGE_DIR/home/container/postgres/." "$PG_DIR/"
 
@@ -163,6 +165,18 @@ jobs:
             fi
           done < "$FILE_LIST"
 
+          # Assert that all extensions used by Bitmagnet are shipped.
+          for extension in pg_trgm btree_gin; do
+            test -f "$PG_DIR/share/extension/$extension.control" || {
+              echo "Missing extension control file: $extension" >&2
+              exit 1
+            }
+            test -f "$LIB_DIR/$extension.so" || {
+              echo "Missing extension shared library: $extension" >&2
+              exit 1
+            }
+          done
+
           echo "PostgreSQL runtime libraries bundled."
 
       - name: Smoke-test PostgreSQL with unmapped UID
@@ -224,13 +238,14 @@ jobs:
             "$PG_DIR/bin/createdb" \
               -h 127.0.0.1 -p 55439 -U "$TEST_USER" smoke_test
 
-          # Verify that the contrib extension is installed and usable.
+          # Verify every extension required by Bitmagnet migrations.
           setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
             env "${NSS_ENV[@]}" \
             "$PG_DIR/bin/psql" \
               -h 127.0.0.1 -p 55439 -U "$TEST_USER" \
               -d smoke_test -v ON_ERROR_STOP=1 \
               -c 'CREATE EXTENSION pg_trgm;' \
+              -c 'CREATE EXTENSION btree_gin;' \
               -c "SELECT similarity('postgres', 'postgress');"
 
           setpriv --reuid="$TEST_UID" --regid="$TEST_GID" --clear-groups \
