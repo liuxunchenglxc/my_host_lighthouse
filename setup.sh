@@ -100,7 +100,6 @@ psql -d postgres -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE \"$CURRENT_USER\" WITH PASSWORD 'postgres';"
 
 # Create the application database only when it does not already exist.
-# Create the application database only when it does not already exist.
 DATABASE_EXISTS="$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'bitmagnet'")"
 if [ "$DATABASE_EXISTS" = "1" ]; then
     echo "Database bitmagnet already exists."
