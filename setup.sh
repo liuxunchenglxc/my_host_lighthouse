@@ -188,7 +188,8 @@ while true; do
     DHT_CRAWLER_SCALING_FACTOR=2 \
     GOMEMLIMIT=300MiB \
     GOGC=50 \
-    nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
+    ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1
+    # nohup ./bitmagnet/bitmagnet worker run --all > ./bitmagnet.log 2>&1 &
 
     EXIT_CODE=$?
     echo "[$(date '+%F %T')] Bitmagnet exited with code ${EXIT_CODE}, restarting in 1 seconds..."
