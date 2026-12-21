@@ -61,7 +61,7 @@ jobs:
 
           echo "Build environment:"
           cat /etc/os-release
-          ldd --version | head -n 1
+          ldd --version | sed -n '1p'
 
           curl -fL "$SOURCE_URL" -o "${BUILD_ROOT}/${SOURCE_TARBALL}"
           mkdir -p "${BUILD_ROOT}/src" "$STAGE_DIR" "$PG_DIR"
@@ -206,7 +206,7 @@ jobs:
           tar -czf "$GITHUB_WORKSPACE/postgres.tar.gz" \
             -C "$GITHUB_WORKSPACE/postgres" .
           test -s "$GITHUB_WORKSPACE/postgres.tar.gz"
-          tar -tzf "$GITHUB_WORKSPACE/postgres.tar.gz" | head -30
+          tar -tzf "$GITHUB_WORKSPACE/postgres.tar.gz" | sed -n '1,30p'
           ls -lh "$GITHUB_WORKSPACE/postgres.tar.gz"
 
       - name: Deploy through SFTP
