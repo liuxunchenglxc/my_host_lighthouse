@@ -1,83 +1,45 @@
-name: Build and Deploy Python Dependencies
+name: Deploy Jackett and FlareSolverr
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'requirements.txt'
-      - '.github/workflows/deploy.yml'
-      # - 'setup.sh'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-python-dependencies
-  cancel-in-progress: true
+  group: deploy-indexer-services
+  cancel-in-progress: false
 
 env:
-  PYTHON_VERSION: '3.13.14'
-  REQUIREMENTS_FILE: 'requirements.txt'
+  JACKETT_VERSION: 'v0.25.257'
+  FLARESOLVERR_VERSION: 'v3.5.2'
 
 jobs:
-  build-and-deploy:
+  deploy:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      # - name: Install build dependencies
-      #   run: |
-      #     sudo apt-get update
-      #     sudo apt-get install -y --no-install-recommends \
-      #       build-essential \
-      #       libkrb5-dev \
-      #       libffi-dev \
-      #       libssl-dev
-      #     sudo rm -rf /var/lib/apt/lists/*
-
-      # - name: Install Python dependencies
-      #   run: |
-      #     python -m pip install --upgrade pip
-      #     python -m pip install -U --prefix .local -r "${REQUIREMENTS_FILE}"
-
-      # - name: Download PostgreSQL binaries
-      #   run: |
-      #     mkdir -p postgres
-      #     curl -fL \
-      #       https://github.com/becomeliminal/postgres/releases/download/v0.0.8/psql-18.0-linux_x86_64.tar.gz \
-      #       -o postgres.tar.gz
-      #     tar -xzf postgres.tar.gz -C postgres
-      
-      # - name: Check PostgreSQL
-      #   run: |
-      #     ls ./postgres/bin
-
-      - name: Download bitmagnet binaries
+      - name: Download Jackett
         run: |
-          mkdir -p bitmagnet
-          curl -fL \
-            https://github.com/bitmagnet-io/bitmagnet/releases/download/v0.10.1-beta.1/bitmagnet_0.10.1-beta.1_linux_x86_64.tar.gz \
-            -o bitmagnet.tar.gz
-          tar -xzf bitmagnet.tar.gz -C bitmagnet
-          rm bitmagnet.tar.gz
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/Jackett/Jackett/releases/download/${JACKETT_VERSION}/Jackett.Binaries.LinuxAMDx64.tar.gz" \
+            -o Jackett.tar.gz
+          tar -tzf Jackett.tar.gz | grep -E '(^|/)jackett$'
+          ls -lh Jackett.tar.gz
 
-      - name: Check bitmagnet
+      - name: Download FlareSolverr
         run: |
-          ls ./bitmagnet
-          chmod +x bitmagnet/bitmagnet
-          ./bitmagnet/bitmagnet help
-          ./bitmagnet/bitmagnet worker help
-          ./bitmagnet/bitmagnet worker run help
-          ./bitmagnet/bitmagnet config show
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/FlareSolverr/FlareSolverr/releases/download/${FLARESOLVERR_VERSION}/flaresolverr_linux_x64.tar.gz" \
+            -o FlareSolverr.tar.gz
+          tar -tzf FlareSolverr.tar.gz | grep -E '(^|/)flaresolverr$'
+          ls -lh FlareSolverr.tar.gz
 
       - name: Install SFTP client
         run: |
@@ -92,13 +54,6 @@ jobs:
           SFTP_USER: ${{ vars.SFTP_USER }}
           SSHPASS: ${{ secrets.SFTP_PASSWORD }}
           KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          CADDY_EMAIL: ${{ vars.CADDY_EMAIL }}
-          HTTP_ACME_ENDPOINT: ${{ secrets.HTTP_ACME_ENDPOINT }}
-          HTTP_ACME_PARAMS_NAME: ${{ vars.HTTP_ACME_PARAMS_NAME }}
-          ZEROSSL_KEY_ID: ${{ vars.ZEROSSL_KEY_ID }}
-          ZEROSSL_MAC_KEY: ${{ secrets.ZEROSSL_MAC_KEY }}
-          CADDY_HOST: ${{ vars.CADDY_HOST }}
         run: |
           set -euo pipefail
 
@@ -113,28 +68,11 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-          echo $TMDB_API_KEY > TMDB_API_KEY
-          echo $CADDY_EMAIL > CADDY_EMAIL
-          echo $HTTP_ACME_ENDPOINT > HTTP_ACME_ENDPOINT
-          echo $HTTP_ACME_PARAMS_NAME > HTTP_ACME_PARAMS_NAME
-          echo $ZEROSSL_KEY_ID > ZEROSSL_KEY_ID
-          echo $ZEROSSL_MAC_KEY > ZEROSSL_MAC_KEY
-          echo $CADDY_HOST > CADDY_HOST
-
           sshpass -e sftp \
             -P "$SFTP_PORT" \
             -oBatchMode=no \
             -oStrictHostKeyChecking=yes \
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
-          put app.py /
-          put setup.sh /
-          put -R bitmagnet /
-          put TMDB_API_KEY /
-          put CADDY_EMAIL /
-          put HTTP_ACME_ENDPOINT /
-          put HTTP_ACME_PARAMS_NAME /
-          put ZEROSSL_KEY_ID /
-          put ZEROSSL_MAC_KEY /
-          put CADDY_HOST /
-          put Caddyfile /
+          put Jackett.tar.gz /
+          put FlareSolverr.tar.gz /
           EOF
