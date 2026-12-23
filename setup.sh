@@ -173,7 +173,12 @@ shutdown() {
   done
 }
 
-trap shutdown INT TERM
+handle_shutdown() {
+  shutdown
+  exit 0
+}
+
+trap handle_shutdown INT TERM
 
 # If a supervisor exits unexpectedly, let the hosting platform restart app.py.
 if wait -n "${PIDS[@]}"; then
