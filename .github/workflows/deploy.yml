@@ -65,13 +65,13 @@ jobs:
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-          sshpass -e sftp \\
-            -P "$SFTP_PORT" \\
-            -oBatchMode=no \\
-            -oStrictHostKeyChecking=yes \\
+          sshpass -e sftp \
+            -P "$SFTP_PORT" \
+            -oBatchMode=no \
+            -oStrictHostKeyChecking=yes \
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
           put Jackett.tar.gz /
           put FlareSolverr.tar.gz /
