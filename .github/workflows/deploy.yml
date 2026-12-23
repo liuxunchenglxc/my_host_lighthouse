@@ -41,10 +41,11 @@ jobs:
             echo "Obsolete FlareSolverr/Xvfb runtime reference remains in setup.sh." >&2
             exit 1
           fi
-          if grep -Eq 'Flare''Solverr|FLARE''SOLVERR|X''vfb' .github/workflows/deploy.yml; then
-            echo "Obsolete browser runtime deployment reference remains in deploy.yml." >&2
-            exit 1
-          fi
+          # Exactly one application archive is downloaded and uploaded: Jackett.
+          test "$(grep -cE '^[[:space:]]+- name: Download ' .github/workflows/deploy.yml)" -eq 1
+          test "$(grep -cE '^[[:space:]]+put ' .github/workflows/deploy.yml)" -eq 1
+          test "$(grep -c '^install_release ' setup.sh)" -eq 1
+          test "$(grep -c '^run_service ' setup.sh)" -eq 2
           test ! -e .github/workflows/xvfb.yml
 
       - name: Download Jackett
