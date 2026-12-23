@@ -35,6 +35,7 @@ jobs:
             sshpass \
             x11-utils \
             xfonts-base \
+            xfonts-utils \
             xvfb
           rm -rf /var/lib/apt/lists/*
 
@@ -50,12 +51,17 @@ jobs:
           mkdir -p "$BUNDLE_ROOT/bin" "$BUNDLE_ROOT/libexec" "$LIB_DIR"
 
           # Keep the real Debian Xvfb binary separate from the PATH wrapper.
-          install -m 0755 /usr/bin/Xvfb "$BUNDLE_ROOT/libexec/Xvfb"
+          install -m 0755 /usr/bin/Xvfb "$BUNDLE_ROOT/libexec/Xvfb.bin"
 
           # Xvfb's default font path points to system directories. Ship the
           # core bitmap fonts and RGB database and pass their relocated paths.
           mkdir -p "$BUNDLE_ROOT/share/fonts/X11"
           cp -a /usr/share/fonts/X11/misc "$BUNDLE_ROOT/share/fonts/X11/"
+          mkfontdir "$BUNDLE_ROOT/share/fonts/X11/misc"
+          if [[ -f /etc/X11/fonts/misc/xfonts-base.alias ]]; then
+            install -m 0644 /etc/X11/fonts/misc/xfonts-base.alias \
+              "$BUNDLE_ROOT/share/fonts/X11/misc/fonts.alias"
+          fi
           install -D -m 0644 /usr/share/X11/rgb.txt "$BUNDLE_ROOT/share/X11/rgb.txt"
 
           cat > "$BUNDLE_ROOT/bin/Xvfb" <<'EOF'
@@ -67,7 +73,7 @@ jobs:
 
           export LD_LIBRARY_PATH="$BUNDLE_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
-          exec "$BUNDLE_ROOT/libexec/Xvfb" \
+          exec "$BUNDLE_ROOT/libexec/Xvfb.bin" \
             -fp "$BUNDLE_ROOT/share/fonts/X11/misc,built-ins" \
             -rgb "$BUNDLE_ROOT/share/X11/rgb.txt" \
             "$@"
@@ -76,7 +82,7 @@ jobs:
 
           # Bundle the complete non-glibc shared-library closure reported by
           # ldd. The target host supplies the Debian 12-compatible glibc.
-          ldd "$BUNDLE_ROOT/libexec/Xvfb" > "$RUNNER_TEMP/xvfb-ldd.txt"
+          ldd "$BUNDLE_ROOT/libexec/Xvfb.bin" > "$RUNNER_TEMP/xvfb-ldd.txt"
           if grep -q 'not found' "$RUNNER_TEMP/xvfb-ldd.txt"; then
             cat "$RUNNER_TEMP/xvfb-ldd.txt" >&2
             exit 1
@@ -101,8 +107,8 @@ jobs:
 
           # Confirm the executable resolves its dependencies from the bundle
           # plus the host's glibc, without relying on Debian's installed Xvfb.
-          if LD_LIBRARY_PATH="$LIB_DIR" ldd "$BUNDLE_ROOT/libexec/Xvfb" | grep -q 'not found'; then
-            LD_LIBRARY_PATH="$LIB_DIR" ldd "$BUNDLE_ROOT/libexec/Xvfb" >&2
+          if LD_LIBRARY_PATH="$LIB_DIR" ldd "$BUNDLE_ROOT/libexec/Xvfb.bin" | grep -q 'not found'; then
+            LD_LIBRARY_PATH="$LIB_DIR" ldd "$BUNDLE_ROOT/libexec/Xvfb.bin" >&2
             exit 1
           fi
 
