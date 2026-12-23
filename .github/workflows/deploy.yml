@@ -70,6 +70,37 @@ jobs:
           echo "Jackett executable: $JACKETT_BIN"
           echo "Jackett application directory: $JACKETT_DIR"
 
+          # Reproduce the former nested layout and parent working directory
+          # to distinguish a launch-context issue from an incomplete archive.
+          LEGACY_ROOT="$RUNNER_TEMP/jackett-legacy-root"
+          mkdir -p "$LEGACY_ROOT/Jackett"
+          cp -a "$JACKETT_DIR" "$LEGACY_ROOT/Jackett/"
+          LEGACY_LOG="$RUNNER_TEMP/jackett-legacy-smoke.log"
+          (
+            cd "$LEGACY_ROOT"
+            exec "$LEGACY_ROOT/Jackett/Jackett/jackett" --ListenPrivate --Port 19118 --NoUpdates
+          ) >"$LEGACY_LOG" 2>&1 &
+          LEGACY_PID=$!
+          LEGACY_READY=false
+          for attempt in $(seq 1 20); do
+            if grep -Fq "Now listening on: http://127.0.0.1:19118" "$LEGACY_LOG"; then
+              LEGACY_READY=true
+              break
+            fi
+            if ! kill -0 "$LEGACY_PID" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          kill -TERM "$LEGACY_PID" 2>/dev/null || true
+          wait "$LEGACY_PID" 2>/dev/null || true
+          if [[ "$LEGACY_READY" == true ]]; then
+            echo "Legacy nested-layout launch also succeeded."
+          else
+            echo "Legacy nested-layout launch failed; diagnostic log follows:"
+            cat "$LEGACY_LOG"
+          fi
+
           SMOKE_LOG="$RUNNER_TEMP/jackett-smoke.log"
           (
             export HOME="$JACK_HOME"
