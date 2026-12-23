@@ -6,6 +6,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/deploy.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'setup.sh'
+      - '.github/workflows/deploy.yml'
 
 permissions:
   contents: read
@@ -24,6 +29,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check setup script syntax
+        run: bash -n setup.sh
+
       - name: Download Jackett
         run: |
           set -euo pipefail
@@ -100,12 +111,14 @@ jobs:
           ls -lh FlareSolverr.tar.gz
 
       - name: Install SFTP client
+        if: github.event_name != 'pull_request'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends sshpass
           sudo rm -rf /var/lib/apt/lists/*
 
       - name: Deploy through SFTP
+        if: github.event_name != 'pull_request'
         env:
           SFTP_HOST: ${{ vars.SFTP_HOST }}
           SFTP_PORT: ${{ vars.SFTP_PORT }}
