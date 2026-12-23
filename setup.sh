@@ -94,7 +94,25 @@ cleanup_legacy_install_copies() {
   local base="$1"
   local executable="$2"
   local destination="$ROOT/$base"
-  local installed
+  local installed=""
+  local stale
+  local candidate
+
+  installed="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
+
+  # If an earlier upgrade moved the old install aside but never put the new
+  # one in place, restore that directory by rename (never by copying).
+  if [[ -z "$installed" && ! -e "$destination" ]]; then
+    for stale in "$ROOT/.$base.previous."*; do
+      [[ -d "$stale" ]] || continue
+      candidate="$(find "$stale" -type f -name "$executable" -print -quit 2>/dev/null || true)"
+      if [[ -n "$candidate" && -x "$candidate" ]]; then
+        log "Restoring previous $base installation in place from $stale."
+        mv -- "$stale" "$destination"
+        break
+      fi
+    done
+  fi
 
   installed="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
   if [[ -z "$installed" || ! -x "$installed" ]]; then
@@ -102,14 +120,12 @@ cleanup_legacy_install_copies() {
     return 0
   fi
 
-  local stale
   for stale in "$ROOT/.$base.previous."* "$ROOT/.$base.new."*; do
     [[ -e "$stale" || -L "$stale" ]] || continue
     log "Removing obsolete updater-generated copy: $stale"
     rm -rf -- "$stale"
   done
 }
-
 # Caddy credentials are supplied as files by the SFTP deployment workflow.
 for setting in \
   CADDY_EMAIL \
@@ -123,10 +139,19 @@ do
 done
 
 log "Runtime root: $ROOT"
+
+# Free space occupied by the previous updater's retained copies before
+# downloading/extracting anything. If an install was mid-upgrade, restore it
+# by moving the existing directory rather than making another copy.
+cleanup_legacy_install_copies Jackett jackett
+cleanup_legacy_install_copies FlareSolverr flaresolverr
+cleanup_legacy_install_copies Xvfb Xvfb
+
 install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett 1
 install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr 0
 install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb 0
 
+# Remove any older leftover staging trees after the canonical installs exist.
 cleanup_legacy_install_copies Jackett jackett
 cleanup_legacy_install_copies FlareSolverr flaresolverr
 cleanup_legacy_install_copies Xvfb Xvfb
