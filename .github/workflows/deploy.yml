@@ -16,6 +16,7 @@ concurrency:
 
 env:
   JACKETT_VERSION: 'v0.25.257'
+  JACKETT_SHA256: 'b3f5743a257a13d9e04cfe85d42059b7aedabe5d059fece1c9529ca64df70742'
   FLARESOLVERR_VERSION: 'v3.5.2'
 
 jobs:
@@ -29,8 +30,120 @@ jobs:
           curl -fL --retry 3 \
             "https://github.com/Jackett/Jackett/releases/download/${JACKETT_VERSION}/Jackett.Binaries.LinuxAMDx64.tar.gz" \
             -o Jackett.tar.gz
-          tar -tzf Jackett.tar.gz | grep -E '(^|/)jackett$'
+          echo "$JACKETT_SHA256  Jackett.tar.gz" | sha256sum --check
+          tar -tzf Jackett.tar.gz | grep -E '(^|/)jackett
+
+      - name: Download FlareSolverr
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            "https://github.com/FlareSolverr/FlareSolverr/releases/download/${FLARESOLVERR_VERSION}/flaresolverr_linux_x64.tar.gz" \
+            -o FlareSolverr.tar.gz
+          tar -tzf FlareSolverr.tar.gz | grep -E '(^|/)flaresolverr$'
+          ls -lh FlareSolverr.tar.gz
+
+      - name: Install SFTP client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sshpass
+          sudo rm -rf /var/lib/apt/lists/*
+
+      - name: Deploy through SFTP
+        env:
+          SFTP_HOST: ${{ vars.SFTP_HOST }}
+          SFTP_PORT: ${{ vars.SFTP_PORT }}
+          SFTP_USER: ${{ vars.SFTP_USER }}
+          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
+          KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+
+          test -n "$SFTP_HOST"
+          test -n "$SFTP_PORT"
+          test -n "$SFTP_USER"
+          test -n "$SSHPASS"
+          test -n "$KNOWN_HOSTS"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          sshpass -e sftp \
+            -P "$SFTP_PORT" \
+            -oBatchMode=no \
+            -oStrictHostKeyChecking=yes \
+            -b - "$SFTP_USER@$SFTP_HOST" <<EOF
+          pwd
+          put Jackett.tar.gz /
+          put FlareSolverr.tar.gz /
+          ls -l /Jackett.tar.gz
+          ls -l /FlareSolverr.tar.gz
+          EOF
+
           ls -lh Jackett.tar.gz
+
+      - name: Validate and smoke-test Jackett
+        run: |
+          set -euo pipefail
+
+          CHECK_DIR="$RUNNER_TEMP/jackett-package-check"
+          mkdir -p "$CHECK_DIR"
+          tar -xzf Jackett.tar.gz -C "$CHECK_DIR"
+
+          JACKETT_BIN="$(find "$CHECK_DIR" -type f -name jackett -print -quit)"
+          test -n "$JACKETT_BIN"
+          JACKETT_DIR="$(dirname "$JACKETT_BIN")"
+
+          for required in \
+            Jackett.dll \
+            Jackett.deps.json \
+            Microsoft.Extensions.Configuration.FileExtensions.dll
+          do
+            if [[ ! -s "$JACKETT_DIR/$required" ]]; then
+              echo "Jackett release package is missing $required in $JACKETT_DIR" >&2
+              find "$CHECK_DIR" -type f -name '*.dll' -printf '%P\\n' | sort | head -n 80 >&2
+              exit 1
+            fi
+          done
+
+          chmod +x "$JACKETT_BIN"
+          echo "Jackett executable: $JACKETT_BIN"
+          echo "Jackett application directory: $JACKETT_DIR"
+
+          SMOKE_LOG="$RUNNER_TEMP/jackett-smoke.log"
+          (
+            cd "$JACKETT_DIR"
+            exec ./jackett --ListenPrivate --Port 19117 --NoUpdates
+          ) >"$SMOKE_LOG" 2>&1 &
+          JACKETT_PID=$!
+
+          cleanup() {
+            kill -TERM "$JACKETT_PID" 2>/dev/null || true
+            wait "$JACKETT_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          READY=false
+          for attempt in $(seq 1 30); do
+            if curl -fsSL --max-time 2 http://127.0.0.1:19117/ >/dev/null; then
+              READY=true
+              break
+            fi
+            if ! kill -0 "$JACKETT_PID" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          if [[ "$READY" != true ]]; then
+            cat "$SMOKE_LOG" >&2
+            echo "Jackett did not become ready during the package smoke test." >&2
+            exit 1
+          fi
+
+          echo "Jackett package smoke test passed."
+          cat "$SMOKE_LOG"
 
       - name: Download FlareSolverr
         run: |
