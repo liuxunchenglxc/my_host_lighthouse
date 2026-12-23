@@ -29,42 +29,67 @@ install_release() {
   local archive="$1"
   local destination="$2"
   local executable="$3"
-  local temporary="$ROOT/.$(basename "$destination").new"
-  local previous="$ROOT/.$(basename "$destination").previous"
+  local base_name
+  local temporary
+  local previous
   local binary
 
+  base_name="$(basename "$destination")"
+
   if [[ -f "$archive" ]]; then
-    log "Extracting $(basename "$archive")..."
-    rm -rf "$temporary"
-    mkdir -p "$temporary"
-    tar -xzf "$archive" -C "$temporary"
+    # Use unique staging and rollback paths. Never recursively clean an
+    # existing install or backup directory before a replacement is ready.
+    temporary="$(mktemp -d "$ROOT/.$base_name.new.XXXXXX")"
+    previous="$ROOT/.$base_name.previous.$(date '+%Y%m%d%H%M%S').$$"
+
+    log "Extracting $(basename "$archive") into $temporary..."
+    if ! tar -xzf "$archive" -C "$temporary"; then
+      log "Failed to extract $archive; leaving the current installation untouched." >&2
+      rm -rf -- "$temporary"
+      return 1
+    fi
 
     binary="$(find "$temporary" -type f -name "$executable" -print -quit || true)"
     if [[ -z "$binary" ]]; then
       log "The archive does not contain the expected executable: $executable" >&2
-      rm -rf "$temporary"
+      rm -rf -- "$temporary"
       return 1
     fi
     chmod +x "$binary"
 
-    rm -rf "$previous"
     if [[ -e "$destination" ]]; then
-      mv "$destination" "$previous"
+      mv -- "$destination" "$previous"
     fi
 
-    if mv "$temporary" "$destination"; then
-      rm -rf "$previous"
-      rm -f "$archive"
+    if mv -- "$temporary" "$destination"; then
+      binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
+      if [[ -z "$binary" || ! -x "$binary" ]]; then
+        log "The new $executable installation failed verification; restoring the previous version." >&2
+        rm -rf -- "$destination"
+        [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
+        return 1
+      fi
+
+      if [[ -e "$previous" ]]; then
+        log "Previous $base_name installation preserved at $previous."
+      fi
+
+      # The uploaded archive is a one-shot deployment payload. Remove only
+      # this exact archive after a verified installation; do not clean the
+      # SFTP root or any unrelated files.
+      rm -f -- "$archive"
+      log "$base_name installation completed."
     else
-      [[ ! -e "$previous" ]] || mv "$previous" "$destination"
+      [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
+      rm -rf -- "$temporary"
       return 1
     fi
   else
-    # Archives are one-shot deployment payloads. Once unpacked they are
-    # removed, so a normal restart must reuse the installed executable.
+    # Archives are one-shot deployment payloads. On a normal restart, reuse
+    # the already installed executable without attempting to unpack anything.
     binary="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
     if [[ -n "$binary" && -x "$binary" ]]; then
-      log "$(basename "$archive") is absent; reusing $binary."
+      log "$(basename "$archive") is absent; reusing installed $binary."
       return 0
     fi
 
@@ -73,14 +98,8 @@ install_release() {
     log "Expected install directory: $destination" >&2
     return 1
   fi
-
-  # Verify the newly installed program before deleting the previous version.
-  binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
-  if [[ -z "$binary" || ! -x "$binary" ]]; then
-    log "Installation did not produce an executable $executable under $destination." >&2
-    return 1
-  fi
 }
+
 # Caddy credentials are supplied as files by the SFTP deployment workflow.
 for setting in \
   CADDY_EMAIL \
