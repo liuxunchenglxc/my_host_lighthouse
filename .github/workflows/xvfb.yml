@@ -75,7 +75,7 @@ jobs:
 
           exec "$BUNDLE_ROOT/libexec/Xvfb.bin" \
             -fp "$BUNDLE_ROOT/share/fonts/X11/misc,built-ins" \
-            -rgb "$BUNDLE_ROOT/share/X11/rgb.txt" \
+            -co "$BUNDLE_ROOT/share/X11/rgb.txt" \
             "$@"
           EOF
           chmod 0755 "$BUNDLE_ROOT/bin/Xvfb"
