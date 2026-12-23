@@ -64,8 +64,8 @@ install_release() {
 
     if [[ "$executable" == "jackett" ]]; then
       for required in \
-        Jackett.dll \
-        Jackett.deps.json \
+        jackett.dll \
+        jackett.deps.json \
         Microsoft.Extensions.Configuration.FileExtensions.dll
       do
         if [[ ! -s "$package_root/$required" ]]; then
@@ -162,8 +162,8 @@ for executable in "$JACKETT_BIN" "$FLARESOLVERR_BIN" "$CADDY_BIN"; do
 done
 
 for required in \
-  Jackett.dll \
-  Jackett.deps.json \
+  jackett.dll \
+  jackett.deps.json \
   Microsoft.Extensions.Configuration.FileExtensions.dll
 do
   if [[ ! -s "$JACKETT_DIR/$required" ]]; then
