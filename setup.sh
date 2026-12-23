@@ -82,7 +82,7 @@ install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr
 install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb
 
 # xvfbwrapper discovers Xvfb through PATH. The packaged launcher also sets
-# LD_LIBRARY_PATH and points the server at bundled fonts and RGB data.
+# LD_LIBRARY_PATH and points the server at the bundled core X11 fonts.
 export PATH="$ROOT/Xvfb/bin:$PATH"
 if ! command -v Xvfb >/dev/null 2>&1; then
   log "The bundled Xvfb executable is not available on PATH." >&2
