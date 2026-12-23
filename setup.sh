@@ -132,12 +132,30 @@ cleanup_legacy_install_copies() {
 }
 log "Runtime root: $ROOT"
 
-# Free space occupied by the previous updater's retained copies before even
-# reading runtime settings. This cleanup touches only directories generated
-# by earlier versions of this installer.
+# FlareSolverr and its Xvfb runtime are no longer deployed. Remove only their
+# known application/archive/legacy-updater paths; leave Jackett config,
+# Caddy data, credentials, and every unrelated container file untouched.
+remove_unused_browser_runtime() {
+  local path
+  for path in \
+    "$ROOT/FlareSolverr" \
+    "$ROOT/FlareSolverr.tar.gz" \
+    "$ROOT/.FlareSolverr.previous."* \
+    "$ROOT/.FlareSolverr.new."* \
+    "$ROOT/Xvfb" \
+    "$ROOT/Xvfb.tar.gz" \
+    "$ROOT/.Xvfb.previous."* \
+    "$ROOT/.Xvfb.new."*
+  do
+    [[ -e "$path" || -L "$path" ]] || continue
+    log "Removing retired browser runtime: $path"
+    rm -rf -- "$path"
+  done
+}
+
+# Free obsolete Jackett copies left by the old updater.
 cleanup_legacy_install_copies Jackett jackett
-cleanup_legacy_install_copies FlareSolverr flaresolverr
-cleanup_legacy_install_copies Xvfb Xvfb
+remove_unused_browser_runtime
 
 # Caddy credentials are supplied as files by the SFTP deployment workflow.
 for setting in \
@@ -152,32 +170,16 @@ do
 done
 
 install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett 1
-install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr 0
-install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb 0
-
-# Remove any older leftover staging trees after the canonical installs exist.
 cleanup_legacy_install_copies Jackett jackett
-cleanup_legacy_install_copies FlareSolverr flaresolverr
-cleanup_legacy_install_copies Xvfb Xvfb
-
-# xvfbwrapper discovers Xvfb through PATH. The packaged launcher also sets
-# LD_LIBRARY_PATH and points the server at the bundled core X11 fonts.
-export PATH="$ROOT/Xvfb/bin:$PATH"
-if ! command -v Xvfb >/dev/null 2>&1; then
-  log "The bundled Xvfb executable is not available on PATH." >&2
-  exit 1
-fi
-log "Using bundled Xvfb: $(command -v Xvfb)"
 
 JACKETT_BIN="$ROOT/Jackett/jackett"
 if [[ ! -x "$JACKETT_BIN" ]]; then
   JACKETT_BIN="$(find "$ROOT/Jackett" -type f -name jackett -print -quit || true)"
 fi
 JACKETT_DIR="$(dirname "$JACKETT_BIN")"
-FLARESOLVERR_BIN="$(find "$ROOT/FlareSolverr" -type f -name flaresolverr -print -quit || true)"
 CADDY_BIN="$ROOT/caddy"
 
-for executable in "$JACKETT_BIN" "$FLARESOLVERR_BIN" "$CADDY_BIN"; do
+for executable in "$JACKETT_BIN" "$CADDY_BIN"; do
   if [[ -z "$executable" || ! -f "$executable" ]]; then
     log "Required executable not found: ${executable:-<empty>}" >&2
     exit 1
@@ -198,16 +200,6 @@ do
 done
 
 "$CADDY_BIN" validate --config "$ROOT/Caddyfile" --adapter caddyfile
-
-# Prefer RAM-backed temporary browser profiles when /dev/shm has enough room.
-FLARE_TMPDIR="${TMPDIR:-/tmp}"
-if [[ -d /dev/shm && -w /dev/shm ]]; then
-  SHM_AVAILABLE_KB="$(df -Pk /dev/shm | awk 'NR == 2 {print $4}')"
-  if [[ "${SHM_AVAILABLE_KB:-0}" =~ ^[0-9]+$ ]] && (( SHM_AVAILABLE_KB >= 262144 )); then
-    FLARE_TMPDIR=/dev/shm
-  fi
-fi
-log "FlareSolverr temporary directory: $FLARE_TMPDIR"
 
 run_service() {
   local name="$1"
@@ -254,19 +246,6 @@ run_service() {
   done
 }
 PIDS=()
-
-# FlareSolverr is deliberately bound to loopback and is not exposed by Caddy.
-run_service flaresolverr env \
-  HOST=127.0.0.1 \
-  PORT=8191 \
-  LOG_LEVEL=info \
-  LOG_FILE=none \
-  LOG_HTML=false \
-  HEADLESS=true \
-  PROMETHEUS_ENABLED=false \
-  TMPDIR="$FLARE_TMPDIR" \
-  "$FLARESOLVERR_BIN" &
-PIDS+=("$!")
 
 # Jackett's private listener is available to the local Caddy reverse proxy only.
 run_service jackett bash -c 'cd -- "$1"; shift; exec ./jackett "$@"' _ "$JACKETT_DIR" --ListenPrivate --Port 9117 --NoUpdates &
