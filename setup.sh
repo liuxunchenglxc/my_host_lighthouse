@@ -62,6 +62,20 @@ install_release() {
     fi
     chmod +x "$binary"
 
+    if [[ "$executable" == "jackett" ]]; then
+      for required in \
+        Jackett.dll \
+        Jackett.deps.json \
+        Microsoft.Extensions.Configuration.FileExtensions.dll
+      do
+        if [[ ! -s "$package_root/$required" ]]; then
+          log "Jackett package is missing required file: $package_root/$required" >&2
+          rm -rf -- "$temporary"
+          return 1
+        fi
+      done
+    fi
+
     if [[ -e "$destination" ]]; then
       mv -- "$destination" "$previous"
     fi
@@ -77,7 +91,7 @@ install_release() {
         rm -rf -- "$temporary"
         return 1
       fi
-      rmdir -- "$temporary"
+      rm -rf -- "$temporary"
     fi
 
     binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
@@ -134,7 +148,8 @@ if ! command -v Xvfb >/dev/null 2>&1; then
 fi
 log "Using bundled Xvfb: $(command -v Xvfb)"
 
-JACKETT_BIN="$ROOT/Jackett/jackett"
+JACKETT_BIN="$(find "$ROOT/Jackett" -type f -name jackett -print -quit || true)"
+JACKETT_DIR="$(dirname "$JACKETT_BIN")"
 FLARESOLVERR_BIN="$(find "$ROOT/FlareSolverr" -type f -name flaresolverr -print -quit || true)"
 CADDY_BIN="$ROOT/caddy"
 
@@ -144,6 +159,17 @@ for executable in "$JACKETT_BIN" "$FLARESOLVERR_BIN" "$CADDY_BIN"; do
     exit 1
   fi
   chmod +x "$executable"
+done
+
+for required in \
+  Jackett.dll \
+  Jackett.deps.json \
+  Microsoft.Extensions.Configuration.FileExtensions.dll
+do
+  if [[ ! -s "$JACKETT_DIR/$required" ]]; then
+    log "Installed Jackett is missing required file: $JACKETT_DIR/$required" >&2
+    exit 1
+  fi
 done
 
 "$CADDY_BIN" validate --config "$ROOT/Caddyfile" --adapter caddyfile
@@ -173,7 +199,7 @@ run_service() {
   ' INT TERM
 
   while true; do
-    if [[ "$name" == "jackett" && ! -x "$ROOT/Jackett/jackett" ]]; then
+    if [[ "$name" == "jackett" && ! -x "$JACKETT_BIN" ]]; then
       log "Jackett executable is missing; refusing to enter a restart loop: $ROOT/Jackett/jackett" >&2
       return 127
     fi
@@ -190,7 +216,7 @@ run_service() {
     child_pid=""
 
     log "$name exited with code $exit_code."
-    if [[ "$name" == "jackett" && ! -x "$ROOT/Jackett/jackett" ]]; then
+    if [[ "$name" == "jackett" && ! -x "$JACKETT_BIN" ]]; then
       log "Jackett executable disappeared while running; stopping its supervisor." >&2
       return 127
     fi
@@ -218,7 +244,7 @@ run_service flaresolverr env \
 PIDS+=("$!")
 
 # Jackett's private listener is available to the local Caddy reverse proxy only.
-run_service jackett bash -c 'cd -- "$1"; shift; exec ./jackett "$@"' _ "$ROOT/Jackett" --ListenPrivate --Port 9117 --NoUpdates &
+run_service jackett bash -c 'cd -- "$1"; shift; exec ./jackett "$@"' _ "$JACKETT_DIR" --ListenPrivate --Port 9117 --NoUpdates &
 PIDS+=("$!")
 
 # Caddy is the only service intended to accept public HTTP(S) traffic.
