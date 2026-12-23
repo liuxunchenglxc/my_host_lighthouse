@@ -62,7 +62,6 @@ jobs:
             install -m 0644 /etc/X11/fonts/misc/xfonts-base.alias \
               "$BUNDLE_ROOT/share/fonts/X11/misc/fonts.alias"
           fi
-          install -D -m 0644 /usr/share/X11/rgb.txt "$BUNDLE_ROOT/share/X11/rgb.txt"
 
           cat > "$BUNDLE_ROOT/bin/Xvfb" <<'EOF'
           #!/usr/bin/env bash
@@ -73,7 +72,7 @@ jobs:
 
           export LD_LIBRARY_PATH="$BUNDLE_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
-          exec "$BUNDLE_ROOT/libexec/Xvfb.bin" "$@" -fp "$BUNDLE_ROOT/share/fonts/X11/misc,built-ins" -co "$BUNDLE_ROOT/share/X11/rgb.txt"
+          exec "$BUNDLE_ROOT/libexec/Xvfb.bin" "$@" -fp "$BUNDLE_ROOT/share/fonts/X11/misc,built-ins"
           EOF
           chmod 0755 "$BUNDLE_ROOT/bin/Xvfb"
 
@@ -124,7 +123,6 @@ jobs:
           command -v Xvfb
           test -x "$BUNDLE_ROOT/bin/Xvfb"
           test -s "$BUNDLE_ROOT/share/fonts/X11/misc/fonts.dir"
-          test -s "$BUNDLE_ROOT/share/X11/rgb.txt"
 
           DISPLAY_NUMBER=97
           DISPLAY=":$DISPLAY_NUMBER"
