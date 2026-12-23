@@ -78,4 +78,4 @@ jobs:
           put FlareSolverr.tar.gz /
           ls -l /Jackett.tar.gz
           ls -l /FlareSolverr.tar.gz
-          EOFF
+          EOF
