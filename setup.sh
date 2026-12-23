@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# Avoid large core files when a service aborts in a quota-limited container.
+ulimit -c 0 2>/dev/null || true
+
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 umask 077
@@ -29,35 +32,32 @@ install_release() {
   local archive="$1"
   local destination="$2"
   local executable="$3"
-  local strip_top_level="${4:-}"
-  local base_name
-  local temporary
-  local previous
-  local package_root
+  local strip_components="${4:-0}"
   local binary
 
-  base_name="$(basename "$destination")"
-
   if [[ -f "$archive" ]]; then
-    temporary="$(mktemp -d "$ROOT/.$base_name.new.XXXXXX")"
-    previous="$ROOT/.$base_name.previous.$(date '+%Y%m%d%H%M%S').$$"
-
-    log "Extracting $(basename "$archive") into $temporary..."
-    if ! tar -xzf "$archive" -C "$temporary"; then
-      log "Failed to extract $archive; leaving the current installation untouched." >&2
-      rm -rf -- "$temporary"
+    # Validate the compressed archive before writing over the live directory.
+    # Extraction is deliberately in-place: no .new copy and no rollback copy.
+    log "Validating $(basename "$archive")..."
+    if ! tar -tzf "$archive" >/dev/null; then
+      log "Invalid archive: $archive; existing installation left untouched." >&2
       return 1
     fi
 
-    package_root="$temporary"
-    if [[ -n "$strip_top_level" && -d "$temporary/$strip_top_level" ]]; then
-      package_root="$temporary/$strip_top_level"
+    mkdir -p "$destination"
+    log "Extracting $(basename "$archive") directly into $destination..."
+    if ! tar --strip-components="$strip_components" -xzf "$archive" -C "$destination"; then
+      log "Failed to extract $archive into $destination." >&2
+      return 1
     fi
 
-    binary="$(find "$package_root" -type f -name "$executable" -print -quit || true)"
+    if [[ "$executable" == "jackett" && -x "$destination/jackett" ]]; then
+      binary="$destination/jackett"
+    else
+      binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
+    fi
     if [[ -z "$binary" ]]; then
-      log "The archive does not contain the expected executable: $executable" >&2
-      rm -rf -- "$temporary"
+      log "The extracted archive does not contain the expected executable: $executable" >&2
       return 1
     fi
     chmod +x "$binary"
@@ -69,46 +69,15 @@ install_release() {
         jackett.runtimeconfig.json \
         Microsoft.Extensions.Configuration.FileExtensions.dll
       do
-        if [[ ! -s "$package_root/$required" ]]; then
-          log "Jackett package is missing required file: $package_root/$required" >&2
-          rm -rf -- "$temporary"
+        if [[ ! -s "$(dirname "$binary")/$required" ]]; then
+          log "Jackett installation is missing required file: $(dirname "$binary")/$required" >&2
           return 1
         fi
       done
     fi
 
-    if [[ -e "$destination" ]]; then
-      mv -- "$destination" "$previous"
-    fi
-
-    if [[ "$package_root" == "$temporary" ]]; then
-      if ! mv -- "$temporary" "$destination"; then
-        [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
-        return 1
-      fi
-    else
-      if ! mv -- "$package_root" "$destination"; then
-        [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
-        rm -rf -- "$temporary"
-        return 1
-      fi
-      rm -rf -- "$temporary"
-    fi
-
-    binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
-    if [[ -z "$binary" || ! -x "$binary" ]]; then
-      log "The new $executable installation failed verification; restoring the previous version." >&2
-      rm -rf -- "$destination"
-      [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
-      return 1
-    fi
-
-    if [[ -e "$previous" ]]; then
-      log "Previous $base_name installation preserved at $previous."
-    fi
-
     rm -f -- "$archive"
-    log "$base_name installation completed: $binary"
+    log "$destination updated in place: $binary"
   else
     binary="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
     if [[ -n "$binary" && -x "$binary" ]]; then
@@ -123,6 +92,53 @@ install_release() {
   fi
 }
 
+# Remove only staging/backup directories created by earlier versions of this
+# updater, and only after a usable installation exists at the canonical path.
+cleanup_legacy_install_copies() {
+  local base="$1"
+  local executable="$2"
+  local destination="$ROOT/$base"
+  local installed=""
+  local stale
+  local candidate
+
+  installed="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
+
+  # If an earlier upgrade moved the old install aside but never put the new
+  # one in place, restore that directory by rename (never by copying).
+  if [[ -z "$installed" && ! -e "$destination" ]]; then
+    for stale in "$ROOT/.$base.previous."*; do
+      [[ -d "$stale" ]] || continue
+      candidate="$(find "$stale" -type f -name "$executable" -print -quit 2>/dev/null || true)"
+      if [[ -n "$candidate" && -x "$candidate" ]]; then
+        log "Restoring previous $base installation in place from $stale."
+        mv -- "$stale" "$destination"
+        break
+      fi
+    done
+  fi
+
+  installed="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
+  if [[ -z "$installed" || ! -x "$installed" ]]; then
+    log "Keeping old $base updater copies because the canonical installation is not usable."
+    return 0
+  fi
+
+  for stale in "$ROOT/.$base.previous."* "$ROOT/.$base.new."*; do
+    [[ -e "$stale" || -L "$stale" ]] || continue
+    log "Removing obsolete updater-generated copy: $stale"
+    rm -rf -- "$stale"
+  done
+}
+log "Runtime root: $ROOT"
+
+# Free space occupied by the previous updater's retained copies before even
+# reading runtime settings. This cleanup touches only directories generated
+# by earlier versions of this installer.
+cleanup_legacy_install_copies Jackett jackett
+cleanup_legacy_install_copies FlareSolverr flaresolverr
+cleanup_legacy_install_copies Xvfb Xvfb
+
 # Caddy credentials are supplied as files by the SFTP deployment workflow.
 for setting in \
   CADDY_EMAIL \
@@ -135,10 +151,14 @@ do
   load_setting "$setting"
 done
 
-log "Runtime root: $ROOT"
-install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett Jackett
-install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr
-install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb
+install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett 1
+install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr 0
+install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb 0
+
+# Remove any older leftover staging trees after the canonical installs exist.
+cleanup_legacy_install_copies Jackett jackett
+cleanup_legacy_install_copies FlareSolverr flaresolverr
+cleanup_legacy_install_copies Xvfb Xvfb
 
 # xvfbwrapper discovers Xvfb through PATH. The packaged launcher also sets
 # LD_LIBRARY_PATH and points the server at the bundled core X11 fonts.
@@ -149,7 +169,10 @@ if ! command -v Xvfb >/dev/null 2>&1; then
 fi
 log "Using bundled Xvfb: $(command -v Xvfb)"
 
-JACKETT_BIN="$(find "$ROOT/Jackett" -type f -name jackett -print -quit || true)"
+JACKETT_BIN="$ROOT/Jackett/jackett"
+if [[ ! -x "$JACKETT_BIN" ]]; then
+  JACKETT_BIN="$(find "$ROOT/Jackett" -type f -name jackett -print -quit || true)"
+fi
 JACKETT_DIR="$(dirname "$JACKETT_BIN")"
 FLARESOLVERR_BIN="$(find "$ROOT/FlareSolverr" -type f -name flaresolverr -print -quit || true)"
 CADDY_BIN="$ROOT/caddy"
@@ -165,6 +188,7 @@ done
 for required in \
   jackett.dll \
   jackett.deps.json \
+  jackett.runtimeconfig.json \
   Microsoft.Extensions.Configuration.FileExtensions.dll
 do
   if [[ ! -s "$JACKETT_DIR/$required" ]]; then
