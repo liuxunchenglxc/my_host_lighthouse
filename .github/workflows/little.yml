@@ -60,20 +60,20 @@ jobs:
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-          printf '%s\\n' "$CADDY_EMAIL" > CADDY_EMAIL
-          printf '%s\\n' "$HTTP_ACME_ENDPOINT" > HTTP_ACME_ENDPOINT
-          printf '%s\\n' "$HTTP_ACME_PARAMS_NAME" > HTTP_ACME_PARAMS_NAME
-          printf '%s\\n' "$ZEROSSL_KEY_ID" > ZEROSSL_KEY_ID
-          printf '%s\\n' "$ZEROSSL_MAC_KEY" > ZEROSSL_MAC_KEY
-          printf '%s\\n' "$CADDY_HOST" > CADDY_HOST
+          printf '%s\n' "$CADDY_EMAIL" > CADDY_EMAIL
+          printf '%s\n' "$HTTP_ACME_ENDPOINT" > HTTP_ACME_ENDPOINT
+          printf '%s\n' "$HTTP_ACME_PARAMS_NAME" > HTTP_ACME_PARAMS_NAME
+          printf '%s\n' "$ZEROSSL_KEY_ID" > ZEROSSL_KEY_ID
+          printf '%s\n' "$ZEROSSL_MAC_KEY" > ZEROSSL_MAC_KEY
+          printf '%s\n' "$CADDY_HOST" > CADDY_HOST
 
-          sshpass -e sftp \\
-            -P "$SFTP_PORT" \\
-            -oBatchMode=no \\
-            -oStrictHostKeyChecking=yes \\
+          sshpass -e sftp \
+            -P "$SFTP_PORT" \
+            -oBatchMode=no \
+            -oStrictHostKeyChecking=yes \
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
           put app.py /
           put setup.sh /
