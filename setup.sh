@@ -200,7 +200,7 @@ run_service() {
 
   while true; do
     if [[ "$name" == "jackett" && ! -x "$JACKETT_BIN" ]]; then
-      log "Jackett executable is missing; refusing to enter a restart loop: $ROOT/Jackett/jackett" >&2
+      log "Jackett executable is missing; refusing to enter a restart loop: $JACKETT_BIN" >&2
       return 127
     fi
 
