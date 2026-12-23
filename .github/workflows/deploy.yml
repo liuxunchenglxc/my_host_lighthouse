@@ -86,7 +86,7 @@ jobs:
 
           READY=false
           for attempt in $(seq 1 30); do
-            if curl -fsSL --max-time 2 http://127.0.0.1:19117/ >/dev/null; then
+            if grep -Fq "Now listening on: http://127.0.0.1:19117" "$SMOKE_LOG"; then
               READY=true
               break
             fi
