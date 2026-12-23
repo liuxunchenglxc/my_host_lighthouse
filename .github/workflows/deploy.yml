@@ -56,10 +56,12 @@ jobs:
           test -n "$JACKETT_BIN"
           JACKETT_DIR="$(dirname "$JACKETT_BIN")"
 
-          for required in Jackett.dll Jackett.deps.json Microsoft.Extensions.Configuration.FileExtensions.dll; do
+          echo "Jackett-related files:"
+          find "$JACKETT_DIR" -maxdepth 1 -type f \( -iname 'jackett*' -o -iname '*Configuration*' \) -printf '%f\n' | sort
+
+          for required in jackett.dll jackett.deps.json jackett.runtimeconfig.json Microsoft.Extensions.Configuration.FileExtensions.dll; do
             if [[ ! -s "$JACKETT_DIR/$required" ]]; then
               echo "Jackett release package is missing $required in $JACKETT_DIR" >&2
-              find "$CHECK_DIR" -type f -name '*.dll' -printf '%P\n' | sort | head -n 100 >&2
               exit 1
             fi
           done
