@@ -1,5 +1,4 @@
-
-name: Sync Little Files
+name: Sync Runtime Files
 
 on:
   workflow_dispatch:
@@ -14,51 +13,75 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: sync-runtime-files
+  cancel-in-progress: true
+
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        
+
       - name: Install SFTP client
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends sshpass
           sudo rm -rf /var/lib/apt/lists/*
 
-      - name: Deploy through SFTP
+      - name: Deploy runtime files and Caddy settings
         env:
           SFTP_HOST: ${{ vars.SFTP_HOST }}
           SFTP_PORT: ${{ vars.SFTP_PORT }}
           SFTP_USER: ${{ vars.SFTP_USER }}
           SSHPASS: ${{ secrets.SFTP_PASSWORD }}
           KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
-          NGROK_AUTH: ${{ secrets.NGROK_AUTH }}
+          CADDY_EMAIL: ${{ vars.CADDY_EMAIL }}
+          HTTP_ACME_ENDPOINT: ${{ secrets.HTTP_ACME_ENDPOINT }}
+          HTTP_ACME_PARAMS_NAME: ${{ vars.HTTP_ACME_PARAMS_NAME }}
+          ZEROSSL_KEY_ID: ${{ vars.ZEROSSL_KEY_ID }}
+          ZEROSSL_MAC_KEY: ${{ secrets.ZEROSSL_MAC_KEY }}
+          CADDY_HOST: ${{ vars.CADDY_HOST }}
         run: |
           set -euo pipefail
 
-          test -n "$SFTP_HOST"
-          test -n "$SFTP_PORT"
-          test -n "$SFTP_USER"
-          test -n "$SSHPASS"
-          test -n "$KNOWN_HOSTS"
+          for name in \
+            SFTP_HOST SFTP_PORT SFTP_USER SSHPASS KNOWN_HOSTS \
+            CADDY_EMAIL HTTP_ACME_ENDPOINT HTTP_ACME_PARAMS_NAME \
+            ZEROSSL_KEY_ID ZEROSSL_MAC_KEY CADDY_HOST
+          do
+            if [[ -z "${!name}" ]]; then
+              echo "Missing required GitHub variable or secret: $name" >&2
+              exit 1
+            fi
+          done
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-          echo $NGROK_AUTH > NGROK_AUTH
+          printf '%s\\n' "$CADDY_EMAIL" > CADDY_EMAIL
+          printf '%s\\n' "$HTTP_ACME_ENDPOINT" > HTTP_ACME_ENDPOINT
+          printf '%s\\n' "$HTTP_ACME_PARAMS_NAME" > HTTP_ACME_PARAMS_NAME
+          printf '%s\\n' "$ZEROSSL_KEY_ID" > ZEROSSL_KEY_ID
+          printf '%s\\n' "$ZEROSSL_MAC_KEY" > ZEROSSL_MAC_KEY
+          printf '%s\\n' "$CADDY_HOST" > CADDY_HOST
 
-          sshpass -e sftp \
-            -P "$SFTP_PORT" \
-            -oBatchMode=no \
-            -oStrictHostKeyChecking=yes \
+          sshpass -e sftp \\
+            -P "$SFTP_PORT" \\
+            -oBatchMode=no \\
+            -oStrictHostKeyChecking=yes \\
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
           put app.py /
           put setup.sh /
           put Caddyfile /
-          put NGROK_AUTH /
+          put CADDY_EMAIL /
+          put HTTP_ACME_ENDPOINT /
+          put HTTP_ACME_PARAMS_NAME /
+          put ZEROSSL_KEY_ID /
+          put ZEROSSL_MAC_KEY /
+          put CADDY_HOST /
           EOF
