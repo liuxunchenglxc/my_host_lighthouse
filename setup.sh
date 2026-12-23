@@ -79,6 +79,16 @@ done
 
 install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett
 install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr
+install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb
+
+# xvfbwrapper discovers Xvfb through PATH. The packaged launcher also sets
+# LD_LIBRARY_PATH and points the server at bundled fonts and RGB data.
+export PATH="$ROOT/Xvfb/bin:$PATH"
+if ! command -v Xvfb >/dev/null 2>&1; then
+  log "The bundled Xvfb executable is not available on PATH." >&2
+  exit 1
+fi
+log "Using bundled Xvfb: $(command -v Xvfb)"
 
 JACKETT_BIN="$(find "$ROOT/Jackett" -type f -name jackett -print -quit || true)"
 FLARESOLVERR_BIN="$(find "$ROOT/FlareSolverr" -type f -name flaresolverr -print -quit || true)"
