@@ -34,6 +34,19 @@ jobs:
       - name: Check setup script syntax
         run: bash -n setup.sh
 
+      - name: Check retired browser runtime is not deployed
+        run: |
+          set -euo pipefail
+          if grep -Eq 'FLARESOLVERR_BIN|FLARE_TMPDIR|run_service flaresolverr|Xvfb/bin' setup.sh; then
+            echo "Obsolete FlareSolverr/Xvfb runtime reference remains in setup.sh." >&2
+            exit 1
+          fi
+          if grep -Eq 'FlareSolverr|FLARESOLVERR|Xvfb' .github/workflows/deploy.yml; then
+            echo "Obsolete FlareSolverr/Xvfb deployment reference remains in deploy.yml." >&2
+            exit 1
+          fi
+          test ! -e .github/workflows/xvfb.yml
+
       - name: Download Jackett
         run: |
           set -euo pipefail
