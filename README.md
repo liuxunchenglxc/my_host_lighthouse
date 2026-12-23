@@ -26,6 +26,8 @@ GitHub Actions 使用 SFTP 将程序包和运行文件上传到远程容器：
 | Jackett | `v0.25.257` |
 | FlareSolverr | `v3.5.2` |
 
+程序包直接解压覆盖各自现有的程序目录，不创建 `.new` 临时副本或保留版本备份；启动脚本只清理由旧版安装脚本生成的 `.Jackett.previous.*`、`.FlareSolverr.previous.*`、`.Xvfb.previous.*` 及对应 `.new.*` 目录，并且仅在正式安装目录已有可用程序时清理。启动脚本同时禁用 core dump，避免服务崩溃时生成大型转储文件占满容器磁盘。
+
 远程容器需要提供 Bash、Python 3、tar、find 以及可执行 Linux x64 程序的运行环境。Xvfb 本体、所需的非 glibc 动态库和核心 X11 字体由 Actions 打包；目标容器只提供兼容的 glibc。Caddy、Jackett 和 FlareSolverr 均由启动脚本以前台子进程方式管理；某个服务退出后会单独重启。服务日志输出到宿主进程标准输出，不在项目目录持续写入日志文件。
 
 ## Jackett 手动配置
