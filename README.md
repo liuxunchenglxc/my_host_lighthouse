@@ -32,7 +32,7 @@ Jackett 程序包直接解压覆盖现有程序目录，不创建 `.new` 临时�
 首次启动后，通过 Caddy 配置的域名访问 Jackett Web UI，并在界面中自行完成登录安全设置和索引器配置。Jackett 的运行配置由 Jackett 自己管理，保留在运行用户的默认配置目录 `~/.config/Jackett`。程序升级不会主动覆盖该目录。
 
 当前部署不包含 FlareSolverr，也不会自动处理需要浏览器挑战求解的索引器。
- 
+
 ## 网络边界
 
 | 服务 | 监听地址 | 用途 |
@@ -40,13 +40,12 @@ Jackett 程序包直接解压覆盖现有程序目录，不创建 `.new` 临时�
 | Caddy | 公网 HTTPS | 唯一公网入口 |
 | Jackett | `127.0.0.1:9117` | Caddy 反向代理 |
 
-当前部署不安装或启动 FlareSolverr，也不构建或部署其 Xvfb 运行时。
+FlareSolverr 及其 Xvfb 运行时已从部署中移除。
 
 ## 存储与临时文件
 
 - 不再部署 Bitmagnet 或 PostgreSQL。
 - 不建立 DHT 爬取数据库。
-- Xvfb 的动态库和字体随独立运行时包部署，不需要在远程容器安装 X11 软件包。
 - 不把服务日志写入项目目录。
 
 旧版本遗留的 `postgres-data`、`postgres`、`bitmagnet` 等文件不会由新启动脚本自动删除，以免在没有确认的情况下删除既有数据。确认不再需要后，可在远程容器中手动清理。
