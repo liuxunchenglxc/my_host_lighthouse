@@ -41,8 +41,8 @@ jobs:
             echo "Obsolete FlareSolverr/Xvfb runtime reference remains in setup.sh." >&2
             exit 1
           fi
-          if grep -Eq 'FlareSolverr|FLARESOLVERR|Xvfb' .github/workflows/deploy.yml; then
-            echo "Obsolete FlareSolverr/Xvfb deployment reference remains in deploy.yml." >&2
+          if grep -Eq 'Flare''Solverr|FLARE''SOLVERR|X''vfb' .github/workflows/deploy.yml; then
+            echo "Obsolete browser runtime deployment reference remains in deploy.yml." >&2
             exit 1
           fi
           test ! -e .github/workflows/xvfb.yml
