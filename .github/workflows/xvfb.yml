@@ -207,7 +207,7 @@ jobs:
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
           ssh-keygen -F "[$SFTP_HOST]:$SFTP_PORT" -f ~/.ssh/known_hosts >/dev/null
