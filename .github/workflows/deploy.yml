@@ -73,6 +73,9 @@ jobs:
             -oBatchMode=no \
             -oStrictHostKeyChecking=yes \
             -b - "$SFTP_USER@$SFTP_HOST" <<EOF
+          pwd
           put Jackett.tar.gz /
           put FlareSolverr.tar.gz /
+          ls -l /Jackett.tar.gz
+          ls -l /FlareSolverr.tar.gz
           EOF

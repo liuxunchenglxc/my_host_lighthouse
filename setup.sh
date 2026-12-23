@@ -29,38 +29,73 @@ install_release() {
   local archive="$1"
   local destination="$2"
   local executable="$3"
-  local temporary="$ROOT/.$(basename "$destination").new"
-  local previous="$ROOT/.$(basename "$destination").previous"
+  local base_name
+  local temporary
+  local previous
   local binary
 
+  base_name="$(basename "$destination")"
+
   if [[ -f "$archive" ]]; then
-    log "Extracting $(basename "$archive")..."
-    rm -rf "$temporary"
-    mkdir -p "$temporary"
-    tar -xzf "$archive" -C "$temporary"
+    # Use unique staging and rollback paths. Never recursively clean an
+    # existing install or backup directory before a replacement is ready.
+    temporary="$(mktemp -d "$ROOT/.$base_name.new.XXXXXX")"
+    previous="$ROOT/.$base_name.previous.$(date '+%Y%m%d%H%M%S').$$"
+
+    log "Extracting $(basename "$archive") into $temporary..."
+    if ! tar -xzf "$archive" -C "$temporary"; then
+      log "Failed to extract $archive; leaving the current installation untouched." >&2
+      rm -rf -- "$temporary"
+      return 1
+    fi
 
     binary="$(find "$temporary" -type f -name "$executable" -print -quit || true)"
     if [[ -z "$binary" ]]; then
       log "The archive does not contain the expected executable: $executable" >&2
-      rm -rf "$temporary"
+      rm -rf -- "$temporary"
       return 1
     fi
     chmod +x "$binary"
 
-    rm -rf "$previous"
     if [[ -e "$destination" ]]; then
-      mv "$destination" "$previous"
+      mv -- "$destination" "$previous"
     fi
 
-    if mv "$temporary" "$destination"; then
-      rm -rf "$previous"
-      rm -f "$archive"
+    if mv -- "$temporary" "$destination"; then
+      binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
+      if [[ -z "$binary" || ! -x "$binary" ]]; then
+        log "The new $executable installation failed verification; restoring the previous version." >&2
+        rm -rf -- "$destination"
+        [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
+        return 1
+      fi
+
+      if [[ -e "$previous" ]]; then
+        log "Previous $base_name installation preserved at $previous."
+      fi
+
+      # The uploaded archive is a one-shot deployment payload. Remove only
+      # this exact archive after a verified installation; do not clean the
+      # SFTP root or any unrelated files.
+      rm -f -- "$archive"
+      log "$base_name installation completed."
     else
-      [[ ! -e "$previous" ]] || mv "$previous" "$destination"
+      [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
+      rm -rf -- "$temporary"
       return 1
     fi
-  elif [[ ! -d "$destination" ]]; then
-    log "Missing $(basename "$archive") and installed directory $destination." >&2
+  else
+    # Archives are one-shot deployment payloads. On a normal restart, reuse
+    # the already installed executable without attempting to unpack anything.
+    binary="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
+    if [[ -n "$binary" && -x "$binary" ]]; then
+      log "$(basename "$archive") is absent; reusing installed $binary."
+      return 0
+    fi
+
+    log "No archive or installed $executable executable found." >&2
+    log "Expected archive: $archive" >&2
+    log "Expected install directory: $destination" >&2
     return 1
   fi
 }
@@ -77,6 +112,7 @@ do
   load_setting "$setting"
 done
 
+log "Runtime root: $ROOT"
 install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett
 install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr
 install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb
