@@ -59,12 +59,28 @@ install_release() {
       [[ ! -e "$previous" ]] || mv "$previous" "$destination"
       return 1
     fi
-  elif [[ ! -d "$destination" ]]; then
-    log "Missing $(basename "$archive") and installed directory $destination." >&2
+  else
+    # Archives are one-shot deployment payloads. Once unpacked they are
+    # removed, so a normal restart must reuse the installed executable.
+    binary="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
+    if [[ -n "$binary" && -x "$binary" ]]; then
+      log "$(basename "$archive") is absent; reusing $binary."
+      return 0
+    fi
+
+    log "No archive or installed $executable executable found." >&2
+    log "Expected archive: $archive" >&2
+    log "Expected install directory: $destination" >&2
+    return 1
+  fi
+
+  # Verify the newly installed program before deleting the previous version.
+  binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
+  if [[ -z "$binary" || ! -x "$binary" ]]; then
+    log "Installation did not produce an executable $executable under $destination." >&2
     return 1
   fi
 }
-
 # Caddy credentials are supplied as files by the SFTP deployment workflow.
 for setting in \
   CADDY_EMAIL \
@@ -77,6 +93,7 @@ do
   load_setting "$setting"
 done
 
+log "Runtime root: $ROOT"
 install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett
 install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr
 install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb
