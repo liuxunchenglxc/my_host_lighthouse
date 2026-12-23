@@ -51,7 +51,11 @@ install_release() {
       return 1
     fi
 
-    binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
+    if [[ "$executable" == "jackett" && -x "$destination/jackett" ]]; then
+      binary="$destination/jackett"
+    else
+      binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
+    fi
     if [[ -z "$binary" ]]; then
       log "The extracted archive does not contain the expected executable: $executable" >&2
       return 1
@@ -165,7 +169,10 @@ if ! command -v Xvfb >/dev/null 2>&1; then
 fi
 log "Using bundled Xvfb: $(command -v Xvfb)"
 
-JACKETT_BIN="$(find "$ROOT/Jackett" -type f -name jackett -print -quit || true)"
+JACKETT_BIN="$ROOT/Jackett/jackett"
+if [[ ! -x "$JACKETT_BIN" ]]; then
+  JACKETT_BIN="$(find "$ROOT/Jackett" -type f -name jackett -print -quit || true)"
+fi
 JACKETT_DIR="$(dirname "$JACKETT_BIN")"
 FLARESOLVERR_BIN="$(find "$ROOT/FlareSolverr" -type f -name flaresolverr -print -quit || true)"
 CADDY_BIN="$ROOT/caddy"
