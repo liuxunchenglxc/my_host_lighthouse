@@ -66,6 +66,7 @@ install_release() {
       for required in \
         jackett.dll \
         jackett.deps.json \
+        jackett.runtimeconfig.json \
         Microsoft.Extensions.Configuration.FileExtensions.dll
       do
         if [[ ! -s "$package_root/$required" ]]; then
