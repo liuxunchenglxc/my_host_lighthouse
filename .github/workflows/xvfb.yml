@@ -73,9 +73,7 @@ jobs:
 
           export LD_LIBRARY_PATH="$BUNDLE_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
-          exec "$BUNDLE_ROOT/libexec/Xvfb.bin" "$@" \\
-            -fp "$BUNDLE_ROOT/share/fonts/X11/misc,built-ins" \\
-            -co "$BUNDLE_ROOT/share/X11/rgb.txt"
+          exec "$BUNDLE_ROOT/libexec/Xvfb.bin" "$@" -fp "$BUNDLE_ROOT/share/fonts/X11/misc,built-ins" -co "$BUNDLE_ROOT/share/X11/rgb.txt"
           EOF
           chmod 0755 "$BUNDLE_ROOT/bin/Xvfb"
 
