@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     container:
       image: debian:12
@@ -30,9 +30,6 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates \
-            file \
-            openssh-client \
-            sshpass \
             x11-utils \
             xfonts-base \
             xfonts-utils \
@@ -53,8 +50,7 @@ jobs:
           # Keep the real Debian Xvfb binary separate from the PATH wrapper.
           install -m 0755 /usr/bin/Xvfb "$BUNDLE_ROOT/libexec/Xvfb.bin"
 
-          # Xvfb's default font path points to system directories. Ship the
-          # core bitmap fonts and RGB database and pass their relocated paths.
+          # Ship core bitmap fonts and generate the index required by Xvfb.
           mkdir -p "$BUNDLE_ROOT/share/fonts/X11"
           cp -a /usr/share/fonts/X11/misc "$BUNDLE_ROOT/share/fonts/X11/"
           mkfontdir "$BUNDLE_ROOT/share/fonts/X11/misc"
@@ -101,8 +97,7 @@ jobs:
             install -D -m 0644 "$dependency" "$LIB_DIR/$(basename "$dependency")"
           done < "$FILE_LIST"
 
-          # Confirm the executable resolves its dependencies from the bundle
-          # plus the host's glibc, without relying on Debian's installed Xvfb.
+          # Confirm every non-glibc dependency is available in the bundle.
           if LD_LIBRARY_PATH="$LIB_DIR" ldd "$BUNDLE_ROOT/libexec/Xvfb.bin" | grep -q 'not found'; then
             LD_LIBRARY_PATH="$LIB_DIR" ldd "$BUNDLE_ROOT/libexec/Xvfb.bin" >&2
             exit 1
@@ -124,8 +119,7 @@ jobs:
           test -x "$BUNDLE_ROOT/bin/Xvfb"
           test -s "$BUNDLE_ROOT/share/fonts/X11/misc/fonts.dir"
 
-          DISPLAY_NUMBER=97
-          DISPLAY=":$DISPLAY_NUMBER"
+          DISPLAY=":97"
           export DISPLAY
           XVFB_LOG="$RUNNER_TEMP/xvfb-smoke.log"
 
@@ -170,6 +164,31 @@ jobs:
           tar -tzf "$GITHUB_WORKSPACE/Xvfb.tar.gz" | sed -n '1,40p'
           ls -lh "$GITHUB_WORKSPACE/Xvfb.tar.gz"
 
+      - name: Upload Xvfb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xvfb-runtime
+          path: Xvfb.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Xvfb artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: xvfb-runtime
+          path: .
+
+      - name: Install SFTP client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sshpass
+          sudo rm -rf /var/lib/apt/lists/*
+
       - name: Deploy through SFTP
         env:
           SFTP_HOST: ${{ vars.SFTP_HOST }}
@@ -188,8 +207,10 @@ jobs:
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+
+          ssh-keygen -F "[$SFTP_HOST]:$SFTP_PORT" -f ~/.ssh/known_hosts >/dev/null
 
           sshpass -e sftp \
             -P "$SFTP_PORT" \
