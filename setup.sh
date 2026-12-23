@@ -29,16 +29,16 @@ install_release() {
   local archive="$1"
   local destination="$2"
   local executable="$3"
+  local strip_top_level="${4:-}"
   local base_name
   local temporary
   local previous
+  local package_root
   local binary
 
   base_name="$(basename "$destination")"
 
   if [[ -f "$archive" ]]; then
-    # Use unique staging and rollback paths. Never recursively clean an
-    # existing install or backup directory before a replacement is ready.
     temporary="$(mktemp -d "$ROOT/.$base_name.new.XXXXXX")"
     previous="$ROOT/.$base_name.previous.$(date '+%Y%m%d%H%M%S').$$"
 
@@ -49,7 +49,12 @@ install_release() {
       return 1
     fi
 
-    binary="$(find "$temporary" -type f -name "$executable" -print -quit || true)"
+    package_root="$temporary"
+    if [[ -n "$strip_top_level" && -d "$temporary/$strip_top_level" ]]; then
+      package_root="$temporary/$strip_top_level"
+    fi
+
+    binary="$(find "$package_root" -type f -name "$executable" -print -quit || true)"
     if [[ -z "$binary" ]]; then
       log "The archive does not contain the expected executable: $executable" >&2
       rm -rf -- "$temporary"
@@ -57,36 +62,54 @@ install_release() {
     fi
     chmod +x "$binary"
 
+    if [[ "$executable" == "jackett" ]]; then
+      for required in \
+        jackett.dll \
+        jackett.deps.json \
+        jackett.runtimeconfig.json \
+        Microsoft.Extensions.Configuration.FileExtensions.dll
+      do
+        if [[ ! -s "$package_root/$required" ]]; then
+          log "Jackett package is missing required file: $package_root/$required" >&2
+          rm -rf -- "$temporary"
+          return 1
+        fi
+      done
+    fi
+
     if [[ -e "$destination" ]]; then
       mv -- "$destination" "$previous"
     fi
 
-    if mv -- "$temporary" "$destination"; then
-      binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
-      if [[ -z "$binary" || ! -x "$binary" ]]; then
-        log "The new $executable installation failed verification; restoring the previous version." >&2
-        rm -rf -- "$destination"
+    if [[ "$package_root" == "$temporary" ]]; then
+      if ! mv -- "$temporary" "$destination"; then
         [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
         return 1
       fi
-
-      if [[ -e "$previous" ]]; then
-        log "Previous $base_name installation preserved at $previous."
-      fi
-
-      # The uploaded archive is a one-shot deployment payload. Remove only
-      # this exact archive after a verified installation; do not clean the
-      # SFTP root or any unrelated files.
-      rm -f -- "$archive"
-      log "$base_name installation completed."
     else
-      [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
+      if ! mv -- "$package_root" "$destination"; then
+        [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
+        rm -rf -- "$temporary"
+        return 1
+      fi
       rm -rf -- "$temporary"
+    fi
+
+    binary="$(find "$destination" -type f -name "$executable" -print -quit || true)"
+    if [[ -z "$binary" || ! -x "$binary" ]]; then
+      log "The new $executable installation failed verification; restoring the previous version." >&2
+      rm -rf -- "$destination"
+      [[ ! -e "$previous" ]] || mv -- "$previous" "$destination"
       return 1
     fi
+
+    if [[ -e "$previous" ]]; then
+      log "Previous $base_name installation preserved at $previous."
+    fi
+
+    rm -f -- "$archive"
+    log "$base_name installation completed: $binary"
   else
-    # Archives are one-shot deployment payloads. On a normal restart, reuse
-    # the already installed executable without attempting to unpack anything.
     binary="$(find "$destination" -type f -name "$executable" -print -quit 2>/dev/null || true)"
     if [[ -n "$binary" && -x "$binary" ]]; then
       log "$(basename "$archive") is absent; reusing installed $binary."
@@ -113,7 +136,7 @@ do
 done
 
 log "Runtime root: $ROOT"
-install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett
+install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett Jackett
 install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr
 install_release "$ROOT/Xvfb.tar.gz" "$ROOT/Xvfb" Xvfb
 
@@ -127,6 +150,7 @@ fi
 log "Using bundled Xvfb: $(command -v Xvfb)"
 
 JACKETT_BIN="$(find "$ROOT/Jackett" -type f -name jackett -print -quit || true)"
+JACKETT_DIR="$(dirname "$JACKETT_BIN")"
 FLARESOLVERR_BIN="$(find "$ROOT/FlareSolverr" -type f -name flaresolverr -print -quit || true)"
 CADDY_BIN="$ROOT/caddy"
 
@@ -136,6 +160,17 @@ for executable in "$JACKETT_BIN" "$FLARESOLVERR_BIN" "$CADDY_BIN"; do
     exit 1
   fi
   chmod +x "$executable"
+done
+
+for required in \
+  jackett.dll \
+  jackett.deps.json \
+  Microsoft.Extensions.Configuration.FileExtensions.dll
+do
+  if [[ ! -s "$JACKETT_DIR/$required" ]]; then
+    log "Installed Jackett is missing required file: $JACKETT_DIR/$required" >&2
+    exit 1
+  fi
 done
 
 "$CADDY_BIN" validate --config "$ROOT/Caddyfile" --adapter caddyfile
@@ -165,6 +200,11 @@ run_service() {
   ' INT TERM
 
   while true; do
+    if [[ "$name" == "jackett" && ! -x "$JACKETT_BIN" ]]; then
+      log "Jackett executable is missing; refusing to enter a restart loop: $JACKETT_BIN" >&2
+      return 127
+    fi
+
     log "Starting $name..."
     "$@" &
     child_pid=$!
@@ -176,14 +216,19 @@ run_service() {
     fi
     child_pid=""
 
-    log "$name exited with code $exit_code; restarting in 3 seconds."
+    log "$name exited with code $exit_code."
+    if [[ "$name" == "jackett" && ! -x "$JACKETT_BIN" ]]; then
+      log "Jackett executable disappeared while running; stopping its supervisor." >&2
+      return 127
+    fi
+
+    log "Restarting $name in 3 seconds."
     sleep 3 &
     child_pid=$!
     wait "$child_pid" || true
     child_pid=""
   done
 }
-
 PIDS=()
 
 # FlareSolverr is deliberately bound to loopback and is not exposed by Caddy.
@@ -200,7 +245,7 @@ run_service flaresolverr env \
 PIDS+=("$!")
 
 # Jackett's private listener is available to the local Caddy reverse proxy only.
-run_service jackett "$JACKETT_BIN" --ListenPrivate --Port 9117 --NoUpdates &
+run_service jackett bash -c 'cd -- "$1"; shift; exec ./jackett "$@"' _ "$JACKETT_DIR" --ListenPrivate --Port 9117 --NoUpdates &
 PIDS+=("$!")
 
 # Caddy is the only service intended to accept public HTTP(S) traffic.
