@@ -126,6 +126,15 @@ cleanup_legacy_install_copies() {
     rm -rf -- "$stale"
   done
 }
+log "Runtime root: $ROOT"
+
+# Free space occupied by the previous updater's retained copies before even
+# reading runtime settings. This cleanup touches only directories generated
+# by earlier versions of this installer.
+cleanup_legacy_install_copies Jackett jackett
+cleanup_legacy_install_copies FlareSolverr flaresolverr
+cleanup_legacy_install_copies Xvfb Xvfb
+
 # Caddy credentials are supplied as files by the SFTP deployment workflow.
 for setting in \
   CADDY_EMAIL \
@@ -137,15 +146,6 @@ for setting in \
 do
   load_setting "$setting"
 done
-
-log "Runtime root: $ROOT"
-
-# Free space occupied by the previous updater's retained copies before
-# downloading/extracting anything. If an install was mid-upgrade, restore it
-# by moving the existing directory rather than making another copy.
-cleanup_legacy_install_copies Jackett jackett
-cleanup_legacy_install_copies FlareSolverr flaresolverr
-cleanup_legacy_install_copies Xvfb Xvfb
 
 install_release "$ROOT/Jackett.tar.gz" "$ROOT/Jackett" jackett 1
 install_release "$ROOT/FlareSolverr.tar.gz" "$ROOT/FlareSolverr" flaresolverr 0
