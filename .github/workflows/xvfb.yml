@@ -1,0 +1,199 @@
+name: Build and Deploy Xvfb Runtime
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/xvfb.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-xvfb-runtime
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:12
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install Xvfb and packaging tools
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates \
+            file \
+            openssh-client \
+            sshpass \
+            x11-utils \
+            xfonts-base \
+            xvfb
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Build a relocatable Xvfb bundle
+        run: |
+          set -euo pipefail
+
+          BUNDLE_ROOT="$GITHUB_WORKSPACE/xvfb-bundle"
+          LIB_DIR="$BUNDLE_ROOT/lib"
+          FILE_LIST="$RUNNER_TEMP/xvfb-elf-files"
+
+          rm -rf "$BUNDLE_ROOT"
+          mkdir -p "$BUNDLE_ROOT/bin" "$BUNDLE_ROOT/libexec" "$LIB_DIR"
+
+          # Keep the real Debian Xvfb binary separate from the PATH wrapper.
+          install -m 0755 /usr/bin/Xvfb "$BUNDLE_ROOT/libexec/Xvfb"
+
+          # Xvfb's default font path points to system directories. Ship the
+          # core bitmap fonts and RGB database and pass their relocated paths.
+          mkdir -p "$BUNDLE_ROOT/share/fonts/X11"
+          cp -a /usr/share/fonts/X11/misc "$BUNDLE_ROOT/share/fonts/X11/"
+          install -D -m 0644 /usr/share/X11/rgb.txt "$BUNDLE_ROOT/share/X11/rgb.txt"
+
+          cat > "$BUNDLE_ROOT/bin/Xvfb" <<'EOF'
+          #!/usr/bin/env bash
+          set -Eeuo pipefail
+
+          BIN_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+          BUNDLE_ROOT="$(cd -- "$BIN_DIR/.." && pwd)"
+
+          export LD_LIBRARY_PATH="$BUNDLE_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+          exec "$BUNDLE_ROOT/libexec/Xvfb" \
+            -fp "$BUNDLE_ROOT/share/fonts/X11/misc,built-ins" \
+            -rgb "$BUNDLE_ROOT/share/X11/rgb.txt" \
+            "$@"
+          EOF
+          chmod 0755 "$BUNDLE_ROOT/bin/Xvfb"
+
+          # Bundle the complete non-glibc shared-library closure reported by
+          # ldd. The target host supplies the Debian 12-compatible glibc.
+          ldd "$BUNDLE_ROOT/libexec/Xvfb" > "$RUNNER_TEMP/xvfb-ldd.txt"
+          if grep -q 'not found' "$RUNNER_TEMP/xvfb-ldd.txt"; then
+            cat "$RUNNER_TEMP/xvfb-ldd.txt" >&2
+            exit 1
+          fi
+
+          awk '
+            $2 == "=>" && $3 ~ /^\// { print $3; next }
+            $1 ~ /^\// { print $1 }
+          ' "$RUNNER_TEMP/xvfb-ldd.txt" | sort -u > "$FILE_LIST"
+
+          while IFS= read -r dependency; do
+            [ -n "$dependency" ] || continue
+
+            case "$(basename "$dependency")" in
+              libc.so.6|libm.so.6|libpthread.so.0|libdl.so.2|librt.so.1|libresolv.so.2|libutil.so.1|libanl.so.1|ld-linux-x86-64.so.2|libnss_*.so.2|libthread_db.so.1)
+                continue
+                ;;
+            esac
+
+            install -D -m 0644 "$dependency" "$LIB_DIR/$(basename "$dependency")"
+          done < "$FILE_LIST"
+
+          # Confirm the executable resolves its dependencies from the bundle
+          # plus the host's glibc, without relying on Debian's installed Xvfb.
+          if LD_LIBRARY_PATH="$LIB_DIR" ldd "$BUNDLE_ROOT/libexec/Xvfb" | grep -q 'not found'; then
+            LD_LIBRARY_PATH="$LIB_DIR" ldd "$BUNDLE_ROOT/libexec/Xvfb" >&2
+            exit 1
+          fi
+
+          printf '%s\n' "$(dpkg-query -W -f='${Version}' xvfb)" > "$BUNDLE_ROOT/VERSION"
+          echo "Bundled Xvfb version: $(cat "$BUNDLE_ROOT/VERSION")"
+          echo "Bundled shared libraries:"
+          find "$LIB_DIR" -maxdepth 1 -type f -printf '%f\n' | sort
+
+      - name: Smoke-test the bundled Xvfb
+        run: |
+          set -euo pipefail
+
+          BUNDLE_ROOT="$GITHUB_WORKSPACE/xvfb-bundle"
+          export PATH="$BUNDLE_ROOT/bin:$PATH"
+
+          command -v Xvfb
+          test -x "$BUNDLE_ROOT/bin/Xvfb"
+          test -s "$BUNDLE_ROOT/share/fonts/X11/misc/fonts.dir"
+          test -s "$BUNDLE_ROOT/share/X11/rgb.txt"
+
+          DISPLAY_NUMBER=97
+          DISPLAY=":$DISPLAY_NUMBER"
+          export DISPLAY
+          XVFB_LOG="$RUNNER_TEMP/xvfb-smoke.log"
+
+          cleanup() {
+            if [[ -n "${XVFB_PID:-}" ]]; then
+              kill "$XVFB_PID" 2>/dev/null || true
+              wait "$XVFB_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
+          Xvfb "$DISPLAY" -screen 0 1024x768x24 -nolisten tcp -ac > "$XVFB_LOG" 2>&1 &
+          XVFB_PID=$!
+
+          ready=false
+          for attempt in $(seq 1 30); do
+            if ! kill -0 "$XVFB_PID" 2>/dev/null; then
+              cat "$XVFB_LOG" >&2
+              exit 1
+            fi
+            if xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [[ "$ready" != true ]]; then
+            cat "$XVFB_LOG" >&2
+            echo "Bundled Xvfb did not become ready." >&2
+            exit 1
+          fi
+
+          xdpyinfo -display "$DISPLAY" | grep -E 'dimensions:|depth of root window'
+          echo "Bundled Xvfb smoke test passed."
+
+      - name: Package Xvfb
+        run: |
+          set -euo pipefail
+          tar -czf "$GITHUB_WORKSPACE/Xvfb.tar.gz" -C "$GITHUB_WORKSPACE/xvfb-bundle" .
+          test -s "$GITHUB_WORKSPACE/Xvfb.tar.gz"
+          tar -tzf "$GITHUB_WORKSPACE/Xvfb.tar.gz" | sed -n '1,40p'
+          ls -lh "$GITHUB_WORKSPACE/Xvfb.tar.gz"
+
+      - name: Deploy through SFTP
+        env:
+          SFTP_HOST: ${{ vars.SFTP_HOST }}
+          SFTP_PORT: ${{ vars.SFTP_PORT }}
+          SFTP_USER: ${{ vars.SFTP_USER }}
+          SSHPASS: ${{ secrets.SFTP_PASSWORD }}
+          KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+
+          test -n "$SFTP_HOST"
+          test -n "$SFTP_PORT"
+          test -n "$SFTP_USER"
+          test -n "$SSHPASS"
+          test -n "$KNOWN_HOSTS"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          sshpass -e sftp \
+            -P "$SFTP_PORT" \
+            -oBatchMode=no \
+            -oStrictHostKeyChecking=yes \
+            -b - "$SFTP_USER@$SFTP_HOST" <<EOF
+          put Xvfb.tar.gz /
+          EOF
