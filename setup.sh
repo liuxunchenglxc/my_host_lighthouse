@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+mkdir -p /home/container/tmp
+ln -s /home/container/tmp /tmp
+
 # Avoid large core files when a service aborts in a quota-limited container.
 ulimit -c 0 2>/dev/null || true
 
