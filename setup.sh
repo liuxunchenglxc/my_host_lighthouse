@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-rm -f /tmp
+rm -rf /tmp
 mkdir -p /home/container/tmp
 ln -s /home/container/tmp /tmp
 
