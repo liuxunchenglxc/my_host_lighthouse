@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-rm -rf /tmp
 mkdir -p /home/container/tmp
-ln -s /home/container/tmp /tmp
+export TMPDIR=/home/container/tmp
+export TMP=/home/container/tmp
+export TEMP=/home/container/tmp
+
 
 # Avoid large core files when a service aborts in a quota-limited container.
 ulimit -c 0 2>/dev/null || true
@@ -252,7 +254,7 @@ run_service() {
 PIDS=()
 
 # Jackett's private listener is available to the local Caddy reverse proxy only.
-run_service jackett bash -c 'cd -- "$1"; shift; exec ./jackett "$@"' _ "$JACKETT_DIR" --ListenPrivate --Port 9117 --NoUpdates &
+run_service jackett bash -c 'cd -- "$1"; shift; exec ./jackett "$@"' _ "$JACKETT_DIR" --ListenPrivate --Port 9117 &
 PIDS+=("$!")
 
 # Caddy is the only service intended to accept public HTTP(S) traffic.
